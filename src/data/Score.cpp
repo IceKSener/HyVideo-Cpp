@@ -93,7 +93,8 @@ vector<int8_t> Score::CalcProcess() const{
             nS = score[i+2];
             if (cS<=STATIC && pS>STATIC*2 && nS>STATIC*2) {
                 cS=pS; process[i+1]=-1;// 静帧
-            } else if (cS-pS > CUT) process[i+1]=1;// 转场
+            } else if (cS-pS > CUT)
+                process[i+1]=1;// 转场
         }
         if (cS-pS > CUT)
             process[i+1] = 1;// 转场

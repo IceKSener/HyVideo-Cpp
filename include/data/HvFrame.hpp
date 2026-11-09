@@ -7,6 +7,7 @@ extern "C" {
 
 #include "utils/Assert.hpp"
 
+// RAII 封装 AVFrame结构
 class HvFrame {
 public:
     AVFrame *fr = nullptr;

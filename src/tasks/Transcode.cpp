@@ -46,11 +46,10 @@ struct _process{
     struct _upscale{
         bool use_gpu=false;
         string engine;
-        void *args;
+        FrameGetterArgs *args;
         void clearArg() {
-            if (!args) return;
-            if (engine == "real-cugan") delete (RealCUGANFrameGetter::Args*)args;
-            if (engine == "real-esrgan") delete (RealESRGANFrameGetter::Args*)args;
+            if (args) delete args;
+            args = nullptr;
         }
         ~_upscale() {
             clearArg();
@@ -60,10 +59,10 @@ struct _process{
         string engine;
         bool process;
         double target_fps;
-        void *args;
+        FrameGetterArgs *args;
         void clearArg() {
-            if (!args) return;
-            if (engine == "rife") delete (RifeFrameGetter::Args*)args;
+            if (args) delete args;
+            args = nullptr;
         }
         ~_interpolation() {
             clearArg();

@@ -3,6 +3,9 @@
 
 #include "data/HvFrame.hpp"
 
+struct FrameGetterArgs {
+    virtual ~FrameGetterArgs() = default;
+};
 
 class IFreamGetter{
 public:
@@ -10,6 +13,7 @@ public:
     virtual bool nextFrame(HvFrame& fr) = 0;
     // 获取下一帧为null时使用IsEnd查看是否结束
     virtual bool isEnd() = 0;
+    virtual ~IFreamGetter() = default;
 };
 
 #endif //IFRAMEGETTER_HPP

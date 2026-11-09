@@ -11,7 +11,7 @@
 
 class RealESRGANFrameGetter:public IFreamGetter{
 public:
-    struct Args{
+    struct Args: FrameGetterArgs{
         bool use_gpu = false;
         int gpu_index = 0;
         std::string model = "realesr-animevideov3";
