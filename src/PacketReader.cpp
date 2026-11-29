@@ -4,7 +4,7 @@
 
 PacketReader::PacketReader(InputVideo &vd) {
     AssertP(pkt = av_packet_alloc());
-    if (!vd.isOpen()) vd.openInput();
+    vd.openInput();
     fmt_ctx = vd.getFormatContext();
 }
 

@@ -328,6 +328,10 @@ bool Task::_taskTranscode() {
         vector<FrameConvert> converters;
         for(auto& target: targets){
             fs::path path = vd_in.getPath();
+            const char* protocol = avio_find_protocol_name(path.string().c_str());
+            if (!protocol || strcmp(protocol, "file")) {
+                path = "./" + path.filename().string();
+            }
             path.replace_extension(target.ext);
             // 防止重名输出
             {

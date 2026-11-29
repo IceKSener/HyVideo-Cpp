@@ -12,28 +12,39 @@ string tolower(string str) {
     return str;
 }
 
+bool striequal(const std::string &str1, const std::string &str2, size_t len) {
+    #ifdef _MSC_VER
+    using strcasecmp = _stricmp;
+    using strncasecmp = _strnicmp;
+    #endif
+    if (len == SIZE_MAX) {
+        return strcasecmp(str1.c_str(), str2.c_str())==0;
+    } else {
+        return strncasecmp(str1.c_str(), str2.c_str(), len)==0;
+    }
+}
+
 string replacechar(string str, char from, char to) {
     for(int i=0 ; i<str.length() ; ++i) if(str[i]==from) str[i]=to;
     return str;
 }
 
-vector<string> strsplit(string str, const string& c) {
+vector<string> strsplit(const string& str, const string& c) {
     vector<string> results;
-    if(str.empty()) return results;
-    int index;
-    while((index=str.find(c))>=0){
-        results.push_back(str.substr(0,index));
-        str=str.substr(index+c.length());
+    if (str.empty()) return results;
+    if (c.empty()) {
+        results.reserve(str.length());
+        for (char c: str)
+            results.emplace_back(1, c);
+        return results;
     }
-    results.push_back(str);
+    size_t indexA=0, indexB;
+    while ((indexB=str.find(c,indexA)) != str.npos){
+        results.push_back(str.substr(indexA, indexB-indexA));
+        indexA = indexB + c.length();
+    }
+    results.push_back(str.substr(indexA));
     return results;
-}
-
-string withsuffix(const string& file, const string& suffix) {
-    int index=replacechar(file,'\\','/').rfind('/')+1;
-    string path=file.substr(0,index), filename=file.substr(index);
-    if((index=filename.rfind('.'))>=0) filename=filename.substr(0,index+1);
-    return path.append(filename).append(suffix);
 }
 
 bool findConf(path& out, const string &name, const path& dir) {

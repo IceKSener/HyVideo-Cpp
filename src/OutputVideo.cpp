@@ -18,8 +18,8 @@ OutputVideo::OutputVideo(OutputVideo&& vd)
     , a_streams(move(vd.a_streams))
     , opt(vd.opt)
 {
-    vd.fmt_ctx=nullptr;
-    vd.opt=nullptr;
+    vd.fmt_ctx = nullptr;
+    vd.opt = nullptr;
 }
 
 OutputVideo::~OutputVideo() {

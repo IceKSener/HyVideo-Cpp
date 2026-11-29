@@ -6,7 +6,7 @@
 using namespace std;
 
 VideoFrameReader::VideoFrameReader(InputVideo &vd, bool manual) {
-    if (!vd.isOpen()) vd.openInput();
+    vd.openInput();
     if (!manual) pkt_reader = new PacketReader(vd);
     auto& info = vd.getInfo();
     AssertP(ctx = avcodec_alloc_context3(info.codec));

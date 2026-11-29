@@ -13,7 +13,7 @@ InputVideo::InputVideo(InputVideo&& vd)
     , v_stream(vd.v_stream)
     , a_streams(move(vd.a_streams))
 {
-    vd.fmt_ctx=nullptr;
+    vd.fmt_ctx = nullptr;
 }
 
 InputVideo::~InputVideo() {
@@ -21,6 +21,8 @@ InputVideo::~InputVideo() {
 }
 
 void InputVideo::openInput() {
+    if (is_open) return;
+    
     Assert(avformat_open_input(&fmt_ctx, path.c_str(), NULL, NULL));
     Assert(avformat_find_stream_info(fmt_ctx, NULL));
 
@@ -46,7 +48,7 @@ void InputVideo::openInput() {
 }
 
 void InputVideo::print(){
-    if(!is_open) openInput();
+    openInput();
     AvLog("==============================\n");
     AvLog("File: %s\n", path.c_str());
     AvLog("%dx%d %.3lffps (%s)\n"

@@ -12,6 +12,21 @@ extern "C"{
 #include "InputVideo.hpp"
 
 class OutputVideo{
+private:
+    const std::string path;
+    bool is_init = false, is_open=false;
+    struct _info {
+        int width=0, height=0;
+        AVRational fps={0,1}, vs_timebase={0,1};
+        std::string format = "mp4";
+        AVPixelFormat pix_fmt = AV_PIX_FMT_YUV420P;
+        const AVCodec *codec = nullptr;
+    } info;
+    
+    AVFormatContext *fmt_ctx = nullptr;
+    AVStream* v_stream = nullptr;
+    std::vector<AVStream*> a_streams;
+    AVDictionary *opt = nullptr;
 public:
     OutputVideo(std::string path): path(path) {}
     OutputVideo(OutputVideo&& vd);
@@ -39,28 +54,12 @@ public:
     void print();
 
     const std::string& getPath() const{ return path; }
-    struct _info;
     const _info& getInfo() const{ return info; }
     AVFormatContext* getFormatContext(){ return fmt_ctx; }
     AVStream* getVS(){ return v_stream; }
     std::vector<AVStream*>& getASs(){ return a_streams; }
     AVDictionary*& getOption(){ return opt; }
     AVRational getVSTimebase(){ return v_stream ? v_stream->time_base : av_make_q(0, 1); }
-private:
-    const std::string path;
-    bool is_init = false, is_open=false;
-    struct _info {
-        int width=0, height=0;
-        AVRational fps={0,1}, vs_timebase={0,1};
-        std::string format = "mp4";
-        AVPixelFormat pix_fmt = AV_PIX_FMT_YUV420P;
-        const AVCodec *codec = nullptr;
-    } info;
-    
-    AVFormatContext *fmt_ctx = nullptr;
-    AVStream* v_stream = nullptr;
-    std::vector<AVStream*> a_streams;
-    AVDictionary *opt = nullptr;
 };
 
 #endif //OUTPUTVIDEO_HPP
