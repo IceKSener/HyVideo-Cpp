@@ -1,6 +1,6 @@
 #include "utils/Clocker.hpp"
 
-#ifdef DEBUG
+#ifdef ENABLE_CLOCKER
 
 #include <sstream>
 #include <iomanip>
@@ -28,7 +28,6 @@ string Clocker::format_system_time(const system_clock::time_point &tp) {
 }
 
 Clocker::~Clocker() {
-    lock_guard<mutex> lk(mtx);
     for(int i = 0; i < 100; ++i){
         if(!used[i]) continue;
         long long ns = use_times[i].count();
@@ -42,4 +41,4 @@ Clocker::~Clocker() {
     }
 }
 
-    #endif // DEBUG
+#endif // ENABLE_CLOCKER
