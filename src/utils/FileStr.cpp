@@ -14,8 +14,8 @@ string tolower(string str) {
 
 bool striequal(const std::string &str1, const std::string &str2, size_t len) {
     #ifdef _MSC_VER
-    using strcasecmp = _stricmp;
-    using strncasecmp = _strnicmp;
+    const auto& strcasecmp = _stricmp;
+    const auto& strncasecmp = _strnicmp;
     #endif
     if (len == SIZE_MAX) {
         return strcasecmp(str1.c_str(), str2.c_str())==0;

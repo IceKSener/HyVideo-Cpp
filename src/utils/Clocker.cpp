@@ -5,8 +5,7 @@
 #include <sstream>
 #include <iomanip>
 
-using namespace std;
-using namespace chrono;
+namespace HvClocker {
 
 string Clocker::format_system_time(const system_clock::time_point &tp) {
     time_t s = system_clock::to_time_t(tp);
@@ -38,7 +37,16 @@ Clocker::~Clocker() {
         }
         // print index, total nanoseconds, seconds (double), and last end wall-clock timestamp
         fprintf(stderr, "clocker[%d] total: %lld ns (%.6f s), last_end: %s\n", i, ns, seconds, timestr.c_str());
+        #ifdef _WIN32
+        fprintf(stderr, "MemoryFault: %d\n", memFault[i]);
+        #endif
     }
+    #ifdef _WIN32
+    GetProcessMemoryInfo(h, &_m, sizeof(_m));
+    fprintf(stderr, "Memory Peak: %llu\n", _m.PeakPagefileUsage);
+    fprintf(stderr, "Working Memory Peak: %llu\n", _m.PeakWorkingSetSize);
+    #endif // _WIN32
 }
 
+} // namespace HvClocker
 #endif // ENABLE_CLOCKER

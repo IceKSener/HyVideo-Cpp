@@ -11,6 +11,8 @@ using namespace std;
 #define MSE_CUT_DEF 1000
 #define SSIM_STATIC_DEF 0.995
 #define SSIM_CUT_DEF -0.2
+#define BHIS_STATIC_DEF 0.0025
+#define BHIS_CUT_DEF 0.35
 
 Score Score::LoadScob(std::string path) {
     /**
@@ -98,7 +100,34 @@ vector<int8_t> Score::CalcProcess() const{
         }
         if (cS-pS > CUT)
             process[i+1] = 1;// 转场
+    } else if (type == SSIM) {
+        double STATIC = Static.value_or(SSIM_STATIC_DEF);
+        double CUT = Cut.value_or(SSIM_CUT_DEF);
+        int i = 0;
+        for(; i<len-2 ; ++i){
+            nS = score[i+2];
+            if (cS>=STATIC && pS<STATIC && nS<STATIC) {
+                cS=pS; process[i+1]=-1;// 静帧
+            } else if (cS-pS < CUT)
+                process[i+1]=1;// 转场
+        }
+        if (cS-pS < CUT)
+            process[i+1] = 1;// 转场
+    } else if (type == BHis) {
+        double STATIC = Static.value_or(BHIS_STATIC_DEF);
+        double CUT = Cut.value_or(BHIS_CUT_DEF);
+        int i = 0;
+        for(; i<len-2 ; ++i){
+            nS = score[i+2];
+            if (cS<=STATIC && pS>STATIC*2 && nS>STATIC*2) {
+                cS=pS; process[i+1]=-1;// 静帧
+            } else if (cS-pS > CUT)
+                process[i+1]=1;// 转场
+        }
+        if (cS-pS > CUT)
+            process[i+1] = 1;// 转场
     }
+    // NOTICE 新增分数类型需要新的处理判断
     #undef pS
     #undef cS
     #undef nS

@@ -24,6 +24,7 @@ extern "C"{
 #include "utils/Logger.hpp"
 #include "utils/FileStr.hpp"
 #include "utils/Pause.hpp"
+#include "utils/Interval.hpp"
 
 using namespace std;
 using namespace filesystem;
@@ -396,27 +397,7 @@ bool Task::_taskTranscode() {
 
         // 转码
         int frame_num = 0;
-        auto& nowTime = chrono::steady_clock::now;
-        auto timeSince = [&nowTime](chrono::steady_clock::time_point start_time){
-            return chrono::duration_cast<chrono::milliseconds>(nowTime()-start_time).count();
-        };
         
-        const int PROGRESS_SIZE = 10;
-        struct _progress{
-            int64_t time_cost;
-            int frame_gen;
-            _progress():time_cost(0),frame_gen(0){}
-        } progress[PROGRESS_SIZE];
-        int progress_index = 0;
-        int64_t time_cost = 0;
-        int frame_gen = 0;
-        auto last_print_time = nowTime();
-        int last_frame_num = 0;
-        
-        const double TotalTime = vd_in.getVS()->duration * av_q2d(vd_in.getVS()->time_base);
-        const string TotalTimeStr = getTimeStr(TotalTime);
-        const int64_t& IN_BYTES = vd_in.getFormatContext()->pb->bytes_read;
-
         PacketReader pkt_reader(vd_in);
         PacketWriter *pw = writers.data();
         FrameConvert *fc = converters.data();
@@ -425,6 +406,61 @@ bool Task::_taskTranscode() {
         AVStream** IN_STREAMS = vd_in.getFormatContext()->streams;
         AVStream* _stream;
         AVMediaType type;
+
+        // 定时打印进度
+        const double TotalTime = vd_in.getVS()->duration * av_q2d(vd_in.getVS()->time_base);
+        const string TotalTimeStr = getTimeStr(TotalTime);
+        const int64_t& IN_BYTES = vd_in.getFormatContext()->pb->bytes_read;
+        #ifdef DEBUG
+        constexpr chrono::milliseconds time_itv(1000);
+        #else
+        constexpr chrono::milliseconds time_itv(2500);
+        #endif // DEBUG
+
+        auto& nowTime = chrono::steady_clock::now;
+        
+        constexpr int PROGRESS_SIZE = 10;
+        struct _progress{
+            chrono::nanoseconds time_cost;
+            int frame_gen;
+            _progress():time_cost(0),frame_gen(0){}
+        } progress[PROGRESS_SIZE];
+        int progress_index = 0;
+        
+        auto last_time = nowTime();
+        int last_frame_num = 0;
+        uint64_t time_use = 0;
+        int frame_gen = 0;
+        Interval progress_inv([&]{
+            if (!pkt || !pkt->data) return;
+            auto& p  = progress[(progress_index++)%PROGRESS_SIZE];
+            
+            const auto now = nowTime();
+            time_use -= p.time_cost.count();
+            p.time_cost = now - last_time;
+            time_use += p.time_cost.count();
+            last_time = now;
+
+            frame_gen -= p.frame_gen;
+            p.frame_gen = frame_num - last_frame_num;
+            frame_gen += p.frame_gen;
+            last_frame_num = frame_num;
+
+            const double CurrentTime = pkt->pts * av_q2d(_stream->time_base);
+            const string CurrentTimeStr = getTimeStr(CurrentTime);
+            AvLog("Frame[%5d] : %s / %s", frame_num, CurrentTimeStr.c_str(), TotalTimeStr.c_str());
+            if (CurrentTime > 0) {
+                AvLog("  %8.2lfkbps ->", IN_BYTES/(125*CurrentTime));
+                for (auto& output: outputs)
+                    AvLog(" %8.2lfkbps", output.getFormatContext()->pb->bytes_written/(125*CurrentTime));
+            }
+            if (frame_gen > 0) {
+                const double left_time = (TotalOutputFramesNum-frame_num)*(time_use/1e9)/frame_gen;
+                AvLog("  Left Time: %s", getTimeStr(left_time, true).c_str());
+            }
+            AvLog("\n");
+        }, time_itv);
+
         while ((pkt = pkt_reader.NextPacket()) && !GlobalConfig.interrupted) {
             _stream = IN_STREAMS[pkt->stream_index];
             type = _stream->codecpar->codec_type;
@@ -442,43 +478,18 @@ bool Task::_taskTranscode() {
                     pw[j].sendPacket(pkt, a_in_timebase);
                 }
             }
-            int64_t time_delta = timeSince(last_print_time);
-#ifdef DEBUG
-            if (time_delta > 1000) {
-#else // DEBUG
-            if (time_delta > 5000) {
-                // 每至少5秒打印一次输出
-#endif // DEBUG
-                auto& p  = progress[(progress_index++)%PROGRESS_SIZE];
-                time_cost += time_delta - p.time_cost;
-                frame_gen += (frame_num-last_frame_num) - p.frame_gen;
-                p.time_cost = time_delta;
-                p.frame_gen = frame_num-last_frame_num;
-                
-                const double CurrentTime = pkt->pts * av_q2d(_stream->time_base);
-                const string CurrentTimeStr = getTimeStr(CurrentTime);
-                AvLog("Frame[%5d] : %s / %s", frame_num, CurrentTimeStr.c_str(), TotalTimeStr.c_str());
-                if (CurrentTime > 0) {
-                    AvLog("\t%8.2lfkbps ->", IN_BYTES/(125*CurrentTime));
-                    for (auto& output: outputs)
-                        AvLog(" %8.2lfkbps", output.getFormatContext()->pb->bytes_written/(125*CurrentTime));
-                }
-                if (frame_gen > 0) {
-                    AvLog("  \tLeft Time: %s", getTimeStr((TotalOutputFramesNum-frame_num)*time_cost/(1000.0*frame_gen), true).c_str());
-                }
-                AvLog("\n");
-                last_frame_num = frame_num;
-                last_print_time = nowTime();
-                time_delta = 0;
-            }
             if (isKeyPressed('P')) {
-                if (time_delta) {
-                    auto& p  = progress[(progress_index++)%PROGRESS_SIZE];
-                    time_cost += time_delta - p.time_cost;
-                    frame_gen += (frame_num-last_frame_num) - p.frame_gen;
-                    p.time_cost = time_delta;
-                    p.frame_gen = frame_num-last_frame_num;
-                }
+                progress_inv.pause();
+                auto& p  = progress[(progress_index++)%PROGRESS_SIZE];
+                const auto now = nowTime();
+                time_use -= p.time_cost.count();
+                p.time_cost = now - last_time;
+                time_use += p.time_cost.count();
+
+                frame_gen -= p.frame_gen;
+                p.frame_gen = frame_num - last_frame_num;
+                frame_gen += p.frame_gen;
+                
                 // 暂停转码
                 AvLog("<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n\n");
                 AvLog("转码暂停，按下C键继续\n");
@@ -490,11 +501,15 @@ bool Task::_taskTranscode() {
                 AvLog("<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n\n");
                 AvLog("暂停结束\n");
                 AvLog("\n<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
+
                 last_frame_num = frame_num;
-                last_print_time = nowTime();
+                last_time = nowTime();
+                progress_inv.resume();
             }
+
             av_packet_unref(pkt);
         }
+        progress_inv.pause();
         // 处理剩余帧
         vfr->addPacket(NULL);
         while (frameReader->nextFrame(fr_raw) && !GlobalConfig.interrupted) {

@@ -4,11 +4,11 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include <map>
+#include <unordered_map>
 #include <optional>
 
 enum ScoreType{
-    MSE,SSIM
+    MSE,SSIM,BHis
 };
 class Score{
 private:
@@ -16,8 +16,8 @@ private:
         uint8_t c[4];
         uint32_t i;
     }MAGIC={(uint8_t)~'S','C','O','B'};
-    inline static const std::map<ScoreType,std::string> typestr={{MSE,"mse"},{SSIM,"ssim"}};
 public:
+    inline static const std::unordered_map<ScoreType,std::string> typestr={{MSE,"mse"},{SSIM,"ssim"},{BHis,"bhis"}};
     std::vector<double> scores;
     ScoreType type;
     double fps=0;
