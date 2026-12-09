@@ -395,8 +395,10 @@ public:
     }
     // 将图像填充入8个方向的GPU Mat，并归一化
     void func_tta_img_pad(ncnn::VkMat in_gpu_padded[8], ncnn::VkMat& in_gpu, ncnn::Pipeline* rife_preproc_tta){
-        for(int i=0; i<8; i++)
+        for(int i=0; i<4; i++)
             in_gpu_padded[i].create(w_padded, h_padded, 3, in_out_tile_elemsize, 1, blob_vkallocator);
+        for(int i=4; i<8; i++)
+            in_gpu_padded[i].create(h_padded, w_padded, 3, in_out_tile_elemsize, 1, blob_vkallocator);
         std::vector<ncnn::VkMat> bindings(9);
         bindings[0] = in_gpu;
         for(int i=0; i<8; i++)
@@ -425,7 +427,7 @@ public:
     // 将时间填充入2个GPU Mat
     void func_tta_time_pad(ncnn::VkMat timestep_gpu_padded[2], float timestep, ncnn::Pipeline* rife_v4_timestep_tta){
         timestep_gpu_padded[0].create(w_padded, h_padded, 1, in_out_tile_elemsize, 1, blob_vkallocator);
-        timestep_gpu_padded[1].create(w_padded, h_padded, 1, in_out_tile_elemsize, 1, blob_vkallocator);
+        timestep_gpu_padded[1].create(h_padded, w_padded, 1, in_out_tile_elemsize, 1, blob_vkallocator);
         std::vector<ncnn::VkMat> bindings(2);
         bindings[0] = timestep_gpu_padded[0];
         bindings[1] = timestep_gpu_padded[1];
@@ -487,7 +489,7 @@ public:
         cmd.record_pipeline(rife_flow_tta_avg, bindings, constants, dispatcher);
     }
     // 利用4个光流计算插值结果
-    void func_calc_out_by_flow(const ncnn::Net& flownet, ncnn::VkMat& in0_gpu_padded, ncnn::VkMat& in1_gpu_padded, ncnn::VkMat& timestep_gpu_padded, ncnn::VkMat flow[4], ncnn::VkMat out_gpu_padded){
+    void func_calc_out_by_flow(const ncnn::Net& flownet, ncnn::VkMat& in0_gpu_padded, ncnn::VkMat& in1_gpu_padded, ncnn::VkMat& timestep_gpu_padded, ncnn::VkMat flow[4], ncnn::VkMat& out_gpu_padded){
         ncnn::Extractor ex = flownet.create_extractor();
         ex.set_blob_vkallocator(blob_vkallocator);
         ex.set_workspace_vkallocator(blob_vkallocator);
@@ -750,7 +752,7 @@ public:
         }
     }
     // 利用4个光流计算插值结果
-    void func_calc_out_by_flow(const ncnn::Net& flownet, ncnn::Mat& in0_padded, ncnn::Mat& in1_padded, ncnn::Mat& timestep_padded, ncnn::Mat flow[4], ncnn::Mat out_padded){
+    void func_calc_out_by_flow(const ncnn::Net& flownet, ncnn::Mat& in0_padded, ncnn::Mat& in1_padded, ncnn::Mat& timestep_padded, ncnn::Mat flow[4], ncnn::Mat& out_padded){
         ncnn::Extractor ex = flownet.create_extractor();
         ex.input("in0", in0_padded);
         ex.input("in1", in1_padded);
@@ -1160,7 +1162,7 @@ int RIFE::workflow_v4_temporal_gpu(ncnn::VkMat &in0_gpu_padded, ncnn::VkMat &in1
     ncnn::VkMat out_gpu_padded, out_gpu_padded_reversed, out_gpu;
     ncnn::Mat out_tmp;
     gpu_ctx.func_time_pad(timestep_gpu_padded, timestep, rife_v4_timestep);
-    gpu_ctx.func_time_pad(timestep_gpu_padded_reversed, timestep, rife_v4_timestep);
+    gpu_ctx.func_time_pad(timestep_gpu_padded_reversed, 1.f-timestep, rife_v4_timestep);
     for(int fi=0 ; fi<4 ; fi++){
         gpu_ctx.func_calc_flow_n(flownet, in0_gpu_padded, in1_gpu_padded, timestep_gpu_padded, flow, fi);
         gpu_ctx.func_calc_flow_n(flownet, in1_gpu_padded, in0_gpu_padded, timestep_gpu_padded_reversed, flow_reversed, fi);
