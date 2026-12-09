@@ -349,7 +349,8 @@ bool Task::_taskTranscode() {
                 .setPixelFormat((AVPixelFormat)AssertI(av_get_pix_fmt(target.pix_fmt.c_str())))
                 .setFPS(outfps)
                 .setVSTimebase(vd_in.getVS()->time_base)
-                .setOption("crf", target.crf);
+                .setOption("crf", target.crf)
+                .copyVStreamColorSpace(vd_in.getVS());
             if (target.faststart) vd_out.setOption("movflags", "faststart");
             // 计算输出宽高
             {

@@ -36,5 +36,4 @@ private:
     const FrameFormat dst_fmt;
 };
 
-
 #endif // FRAMECONVERT_HPP

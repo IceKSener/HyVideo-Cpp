@@ -21,6 +21,9 @@ private:
         std::string format = "mp4";
         AVPixelFormat pix_fmt = AV_PIX_FMT_YUV420P;
         const AVCodec *codec = nullptr;
+        AVColorSpace color_space = AVCOL_SPC_UNSPECIFIED;
+        AVColorPrimaries color_primaries = AVCOL_PRI_UNSPECIFIED;
+        AVColorTransferCharacteristic color_trc = AVCOL_TRC_UNSPECIFIED;
     } info;
     
     AVFormatContext *fmt_ctx = nullptr;
@@ -34,6 +37,7 @@ public:
 
     // 从视频流复制参数
     OutputVideo& copyVStreamParam(AVStream *vs_in);
+    OutputVideo& copyVStreamColorSpace(const AVStream *vs_in);
     OutputVideo& setWxH(int width, int height){ info.width=width, info.height=height; return *this; }
     OutputVideo& setFPS(AVRational fps){ info.fps=fps; return *this; }
     OutputVideo& setFormat(std::string format){ info.format=format; return *this; }

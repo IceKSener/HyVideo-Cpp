@@ -41,6 +41,13 @@ OutputVideo& OutputVideo::copyVStreamParam(AVStream *vs_in) {
     info.vs_timebase = vs_in->time_base;
     return *this;
 }
+OutputVideo& OutputVideo::copyVStreamColorSpace(const AVStream *vs_in) {
+    AVCodecParameters *param = vs_in->codecpar;
+    info.color_space = param->color_space;
+    info.color_primaries = param->color_primaries;
+    info.color_trc = param->color_trc;
+    return *this;
+}
 
 OutputVideo& OutputVideo::initOutput() {
     if(is_init) return *this;

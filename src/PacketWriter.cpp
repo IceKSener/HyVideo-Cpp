@@ -20,6 +20,9 @@ PacketWriter::PacketWriter(OutputVideo &vd) {
     ctx->time_base = {1, 1};
     ctx->framerate = vd_info.fps;
     ctx->thread_count = GlobalConfig.cpu_num;
+    ctx->colorspace = vd_info.color_space;
+    ctx->color_primaries = vd_info.color_primaries;
+    ctx->color_trc = vd_info.color_trc;
     if (fmt_ctx->oformat->flags & AVFMT_GLOBALHEADER)
         ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     Assert(avcodec_open2(ctx, vd_info.codec, &vd.getOption()));
