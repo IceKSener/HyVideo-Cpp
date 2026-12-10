@@ -402,10 +402,10 @@ static Score CalcScore(InputVideo& vd, ScoreType type) {
     scoreValues.reserve(max(vd.getInfo().num_frames, 2));
     if (!vfr.nextFrame(fr)) ThrowErr("无法读取视频帧");
     Interval progress([&]{
-        double pg = fr.fr->pts*av_q2d(fr.fr->time_base);
+        double pg = fr.fr->pts*av_q2d(vd.getVS()->time_base);
         pg /= vd.getVS()->duration*av_q2d(vd.getVS()->time_base);
         auto& t = Score::typestr.at(type);
-        AvLog("[%4.1lf%%](%s) 已计算%5d帧\n", pg*100, t.c_str(), scoreValues.size());
+        AvLog("[%4.1lf%%](%s) 已计算%5" PRIu64 "帧\n", max(0.,pg)*100, t.c_str(), scoreValues.size());
     } ,chrono::milliseconds(2000));
     if (isDirectFormat(fr.fr->format, fr.fr->color_range)) {
         clocker.start(2);
@@ -431,6 +431,7 @@ static Score CalcScore(InputVideo& vd, ScoreType type) {
             clocker.end(2);
         }
     }
+    progress.pause();
     return Score(move(scoreValues), type);
 }
 

@@ -208,6 +208,10 @@ static _process ReadProcess(const string& conf_str){
                         args->use_gpu = json_v.value("use_gpu", true);
                         args->model = json_v.value("model", "rife-v4.22-lite");
                         if (args->use_gpu) args->gpu_index = json_v.value("gpu_index", 0);
+                        args->tta = json_v.value("tta", false);
+                        args->tta_temporal = json_v.value("tta_temporal", false);
+                        // TODO 支持 UHD模式
+                        // args->uhd = json_v.value("uhd", false);
                         pro_v.args = args;
                     }
                 } else {
@@ -467,7 +471,7 @@ bool Task::_taskTranscode() {
             type = _stream->codecpar->codec_type;
             if (type == AVMEDIA_TYPE_VIDEO) {
                 vfr->addPacket(pkt);    // 解析输入的视频packet
-                while (frameReader->nextFrame(fr_raw)) {
+                while (frameReader->nextFrame(fr_raw) && !GlobalConfig.interrupted) {
                     fr_raw.fr->pict_type = AVPictureType::AV_PICTURE_TYPE_NONE;
                     for (int j=0 ; j<TOTAL_TARGETS ; ++j)  // 为每个输出文件写入转换后对应的帧
                         pw[j].sendVideoFrame(fc[j].convert(fr_raw, fr_out));

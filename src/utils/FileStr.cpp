@@ -2,6 +2,8 @@
 
 #ifdef WIN32
 #include <windows.h>
+#else
+#include <strings.h>
 #endif // WIN32
 
 using namespace std;

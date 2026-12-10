@@ -1,0 +1,13 @@
+{
+    "type":"in",
+    "interpolation":{
+        "enable" : true,
+        "engine" : "rife",
+        "use_gpu" : true,
+        "tta": false,
+        "tta_temporal": false,
+        "model" : "rife-v4.22-lite",
+        "process" : false,
+        "target_fps" : 60
+    }
+}

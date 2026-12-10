@@ -54,13 +54,15 @@ void main()
         v = float(uint(bottom_blob_data[v_offset * 3 + gz]));
     else
         v = float(uint(bottom_blob_data[v_offset * 3 + 2 - gz]));
+
+    const float norm_val = 1 / 255.f;
+
+    v = v * norm_val;
 #else
     int v_offset = gz * p.cstep + gy * p.w + gx;
 
     float v = bottom_blob_data[v_offset];
 #endif
 
-    const float norm_val = 1 / 255.f;
-
-    top_blob_data[gz * p.outcstep + gy * p.outw + gx] = sfp(v * norm_val);
+    top_blob_data[gz * p.outcstep + gy * p.outw + gx] = sfp(v);
 }

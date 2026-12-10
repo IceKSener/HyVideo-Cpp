@@ -24,7 +24,7 @@
 
 DEFINE_LAYER_CREATOR(Warp)
 
-RIFE::RIFE(int gpuid, bool _tta_mode, bool _tta_temporal_mode, bool _uhd_mode, int _num_threads, bool _rife_v2, bool _rife_v4, int _padding){
+RIFE::RIFE(int gpuid, bool _tta_mode, bool _tta_temporal_mode, bool _uhd_mode, int _num_threads, bool _rife_v2, bool _rife_v4, int _padding, bool int8_mode){
     vkdev = gpuid == -1 ? 0 : ncnn::get_gpu_device(gpuid);
 
     rife_preproc = 0;
@@ -44,6 +44,8 @@ RIFE::RIFE(int gpuid, bool _tta_mode, bool _tta_temporal_mode, bool _uhd_mode, i
     rife_v2 = _rife_v2;
     rife_v4 = _rife_v4;
     padding = _padding;
+
+    use_int8_storage = int8_mode;
 }
 
 RIFE::~RIFE(){
@@ -127,15 +129,17 @@ int RIFE::load(const std::string& modeldir)
     opt.use_fp16_packed = vkdev ? true : false;
     opt.use_fp16_storage = vkdev ? true : false;
     opt.use_fp16_arithmetic = false;
-    opt.use_int8_storage = true;
+    opt.use_int8_storage = use_int8_storage;
 
     flownet.opt = opt;
     contextnet.opt = opt;
     fusionnet.opt = opt;
 
-    flownet.set_vulkan_device(vkdev);
-    contextnet.set_vulkan_device(vkdev);
-    fusionnet.set_vulkan_device(vkdev);
+    if (vkdev) {
+        flownet.set_vulkan_device(vkdev);
+        contextnet.set_vulkan_device(vkdev);
+        fusionnet.set_vulkan_device(vkdev);
+    }
 
     flownet.register_custom_layer("rife.Warp", Warp_layer_creator);
     contextnet.register_custom_layer("rife.Warp", Warp_layer_creator);
@@ -564,32 +568,48 @@ class RIFE::CpuContext{
 public:
     int w,h,c;
     int w_padded, h_padded;
-    CpuContext(int w, int h, int c, int w_padded, int h_padded)
-        :w(w),h(h),c(c),w_padded(w_padded),h_padded(h_padded){}
+    bool use_int8_storage;
+    CpuContext(int w, int h, int c, int w_padded, int h_padded, bool use_int8_storage)
+        :w(w),h(h),c(c),w_padded(w_padded),h_padded(h_padded),use_int8_storage(use_int8_storage){}
     // 将图像填充入Mat，并归一化
-    void func_img_pad(ncnn::Mat& in_padded, ncnn::Mat& in){
+    void func_img_pad(ncnn::Mat& in_padded, const ncnn::Mat& in){
         in_padded.create(w_padded, h_padded, 3);
         for (int q=0 ; q<3 ; q++){
-            float* outptr = in_padded.channel(q);
-            int i;
-            #pragma omp parallel for
-            for (i=0 ; i<h ; i++){
-                const float* ptr = in.channel(q).row(i);
-                int j = 0;
-                for (; j<w ; j++)
-                    *outptr++ = *ptr++ * (1 / 255.f);
-                for(; j<w_padded ; j++)
-                    *outptr++ = 0.f;
+            if (use_int8_storage) {
+                constexpr float norm = 1/255.f;
+                #pragma omp parallel for
+                for (int i=0 ; i<h ; i++){
+                    const uint8_t* ptr = in.row<uint8_t>(i);
+                    float* outptr = in_padded.channel(q).row(i);
+                    int j = 0;
+                    for (; j<w ; j++,ptr+=3) {
+                        *outptr++ = ptr[q] * norm;
+                    }
+                    for(; j<w_padded ; j++)
+                        *outptr++ = 0.f;
+                }
+            } else {
+                #pragma omp parallel for
+                for (int i=0 ; i<h ; i++){
+                    const float* ptr = in.channel(q).row(i);
+                    float* outptr = in_padded.channel(q).row(i);
+                    int j = 0;
+                    for (; j<w ; j++)
+                        *outptr++ = *ptr++;
+                    for(; j<w_padded ; j++)
+                        *outptr++ = 0.f;
+                }
             }
             #pragma omp parallel for
-            for (i=h ; i<h_padded ; i++){
+            for (int i=h ; i<h_padded ; i++){
+                float* outptr = in_padded.channel(q);
                 for (int j = 0; j < w_padded; j++)
                     *outptr++ = 0.f;
             }
         }
     }
     // 将图像填充入8个方向的Mat，并归一化
-    void func_tta_img_pad(ncnn::Mat in_padded[8], ncnn::Mat& in){
+    void func_tta_img_pad(ncnn::Mat in_padded[8], const ncnn::Mat& in){
         func_img_pad(in_padded[0], in);
         for(int i=1 ; i<4 ; i++)
             in_padded[i].create(w_padded, h_padded, 3);
@@ -605,11 +625,11 @@ public:
                 float* outptr1 = channels[1].row(i) + w_padded - 1;
                 float* outptr2 = channels[2].row(h_padded - 1 - i) + w_padded - 1;
                 float* outptr3 = channels[3].row(h_padded - 1 - i);
+                float* outptr4 = channels[4].row(0) + i;
+                float* outptr5 = channels[5].row(0) + h_padded - 1 - i;
+                float* outptr6 = channels[6].row(w_padded - 1) + h_padded - 1 - i;
+                float* outptr7 = channels[7].row(w_padded - 1) + i;
                 for (int j = 0; j < w_padded; j++){
-                    float* outptr4 = channels[4].row(j) + i;
-                    float* outptr5 = channels[5].row(j) + h_padded - 1 - i;
-                    float* outptr6 = channels[6].row(w_padded - 1 - j) + h_padded - 1 - i;
-                    float* outptr7 = channels[7].row(w_padded - 1 - j) + i;
                     float v = *outptr0++;
                     *outptr1-- = v;
                     *outptr2-- = v;
@@ -618,6 +638,10 @@ public:
                     *outptr5 = v;
                     *outptr6 = v;
                     *outptr7 = v;
+                    outptr4 += h_padded;
+                    outptr5 += h_padded;
+                    outptr6 -= h_padded;
+                    outptr7 -= h_padded;
                 }
             }
         }
@@ -642,18 +666,22 @@ public:
     }
     // 合并正反向光流
     void func_merge_flows(ncnn::Mat& flow, ncnn::Mat& flow_reversed){
-        float* flow_x = flow.channel(0);
-        float* flow_y = flow.channel(1);
-        float* flow_z = flow.channel(2);
-        float* flow_w = flow.channel(3);
-        float* flow_m = flow.channel(4);
-        float* flow_reversed_x = flow_reversed.channel(0);
-        float* flow_reversed_y = flow_reversed.channel(1);
-        float* flow_reversed_z = flow_reversed.channel(2);
-        float* flow_reversed_w = flow_reversed.channel(3);
-        float* flow_reversed_m = flow_reversed.channel(4);
+        ncnn::Mat channels[2][5] = {
+            {flow.channel(0), flow.channel(1), flow.channel(2), flow.channel(3), flow.channel(4)},
+            {flow_reversed.channel(0), flow_reversed.channel(1), flow_reversed.channel(2), flow_reversed.channel(3), flow_reversed.channel(4)},
+        };
         #pragma omp parallel for
         for (int i = 0; i < flow.h; i++){
+            float* flow_x = channels[0][0].row(i);
+            float* flow_y = channels[0][1].row(i);
+            float* flow_z = channels[0][2].row(i);
+            float* flow_w = channels[0][3].row(i);
+            float* flow_m = channels[0][4].row(i);
+            float* flow_reversed_x = channels[1][0].row(i);
+            float* flow_reversed_y = channels[1][1].row(i);
+            float* flow_reversed_z = channels[1][2].row(i);
+            float* flow_reversed_w = channels[1][3].row(i);
+            float* flow_reversed_m = channels[1][4].row(i);
             for (int j = 0; j < flow.w; j++){
                 float x = (*flow_x + *flow_reversed_z) * 0.5f;
                 float y = (*flow_y + *flow_reversed_w) * 0.5f;
@@ -681,23 +709,22 @@ public:
         for(int i=0 ; i<5 ; i++)
             for(int j=0 ; j<8 ; j++)
                 flow_v[i][j] = flow[j][fi].channel(i);
+        const int W=flow_v[0][0].w, H=flow_v[0][0].h;
         #pragma omp parallel for
-        for(int i=0 ; i<flow_v[0][0].h ; i++){
+        for(int i=0 ; i<H ; i++){
             float* v[5][8];
-            auto& flow_x0 = flow_v[0][0];
             for(int j=0 ; j<5 ; ++j){
                 v[j][0] = flow_v[j][0].row(i);
-                v[j][1] = flow_v[j][1].row(i) + flow_x0.w - 1;
-                v[j][2] = flow_v[j][2].row(flow_x0.h - 1 - i) + flow_x0.w - 1;
-                v[j][3] = flow_v[j][3].row(flow_x0.h - 1 - i);
+                v[j][1] = flow_v[j][1].row(i) + W - 1;
+                v[j][2] = flow_v[j][2].row(H - 1 - i) + W - 1;
+                v[j][3] = flow_v[j][3].row(H - 1 - i);
+
+                v[j][4] = flow_v[j][4].row(0) + i;
+                v[j][5] = flow_v[j][5].row(0) + H - 1 - i;
+                v[j][6] = flow_v[j][6].row(W - 1) + H - 1 - i;
+                v[j][7] = flow_v[j][7].row(W - 1) + i;
             }
-            for(int j=0 ; j<flow_x0.w ; j++){
-                for(int k=0 ; k<5 ; k++){
-                    v[k][4] = flow_v[k][4].row(j) + i;
-                    v[k][5] = flow_v[k][5].row(j) + flow_x0.h - 1 - i;
-                    v[k][6] = flow_v[k][6].row(flow_x0.w - 1 - j) + flow_x0.h - 1 - i;
-                    v[k][7] = flow_v[k][7].row(flow_x0.w - 1 - j) + i;
-                }
+            for(int j=0 ; j<W ; j++){
                 float x = (*v[0][0] + -*v[0][1] + -*v[0][2] + *v[0][3] + *v[1][4] + *v[1][5] + -*v[1][6] + -*v[1][7]) * 0.125f;
                 float y = (*v[1][0] + *v[1][1] + -*v[1][2] + -*v[1][3] + *v[0][4] + -*v[0][5] + -*v[0][6] + *v[0][7]) * 0.125f;
                 float z = (*v[2][0] + -*v[2][1] + -*v[2][2] + *v[2][3] + *v[3][4] + *v[3][5] + -*v[3][6] + -*v[3][7]) * 0.125f;
@@ -748,6 +775,13 @@ public:
                 *v[4][5] = m;
                 *v[4][6] = m;
                 *v[4][7] = m;
+
+                for(int k=0 ; k<5 ; k++){
+                    v[k][4] += H;
+                    v[k][5] += H;
+                    v[k][6] -= H;
+                    v[k][7] -= H;
+                }
             }
         }
     }
@@ -766,14 +800,16 @@ public:
     // 合并正反向插值结果，反归一化，去填充
     void func_merge_out(ncnn::Mat& out_padded, ncnn::Mat& out_padded_reversed, ncnn::Mat& out){
         if(out.empty()) out.create(w, h, c, (size_t)4u, 1);
+        const float norm = use_int8_storage ? 255.f : 1.f;
+        const float clip_eps = use_int8_storage ? 0.5f : 0.f;
         for (int q=0 ; q<3 ; q++){
-            float* outptr = out.channel(q);
             #pragma omp parallel for
             for (int i=0 ; i<out.h ; i++){
+                float* outptr = out.channel(q).row(i);
                 const float* ptr = out_padded.channel(q).row(i);
                 const float* ptr1 = out_padded_reversed.channel(q).row(i);
                 for (int j = 0; j<out.w; j++){
-                    *outptr++ = (*ptr++ + *ptr1++) * 0.5f * 255.f + 0.5f;
+                    *outptr++ = (*ptr++ + *ptr1++) * 0.5f * norm + clip_eps;
                 }
             }
         }
@@ -781,15 +817,18 @@ public:
     // 将8个方向的正反向插值结果合并，反归一化，去填充
     void func_tta_tpr_postproc(ncnn::Mat out_padded[8], ncnn::Mat out_padded_reversed[8], ncnn::Mat& out){
         if(out.empty()) out.create(w, h, c);
+        const float norm = use_int8_storage ? 255.f : 1.f;
+        const float clip_eps = use_int8_storage ? 0.5f : 0.f;
         for (int q=0 ; q<3 ; q++){
             ncnn::Mat channels[8], channels_rev[8];
             for(int i=0 ; i<8 ; ++i){
                 channels[i] = out_padded[i].channel(q);
                 channels_rev[i] = out_padded_reversed[i].channel(q);
             }
-            float* outptr = out.channel(q);
+            auto out_channel = out.channel(q);
             #pragma omp parallel for
             for (int i=0 ; i<h ; i++){
+                float* outptr = out_channel.row(i);
                 const float* ptr0 = channels[0].row(i);
                 const float* ptr1 = channels[1].row(i) + w_padded - 1;
                 const float* ptr2 = channels[2].row(h_padded - 1 - i) + w_padded - 1;
@@ -809,7 +848,7 @@ public:
                     const float* ptrr7 = channels_rev[7].row(w_padded - 1 - j) + i;
                     float v = (*ptr0++ + *ptr1-- + *ptr2-- + *ptr3++ + *ptr4 + *ptr5 + *ptr6 + *ptr7) / 8;
                     float vr = (*ptrr0++ + *ptrr1-- + *ptrr2-- + *ptrr3++ + *ptrr4 + *ptrr5 + *ptrr6 + *ptrr7) / 8;
-                    *outptr++ = (v + vr) * 0.5f * 255.f + 0.5f;
+                    *outptr++ = (v + vr) * 0.5f * norm + clip_eps;
                 }
             }
         }
@@ -817,13 +856,16 @@ public:
     // 将8个方向的插值结果合并，反归一化，去填充
     void func_tta_postproc(ncnn::Mat out_padded[8], ncnn::Mat& out){
         if(out.empty()) out.create(w, h, c);
+        const float norm = use_int8_storage ? 255.f : 1.f;
+        const float clip_eps = use_int8_storage ? 0.5f : 0.f;
         for (int q=0 ; q<3 ; q++){
             ncnn::Mat channels[8];
             for(int i=0 ; i<8 ; ++i)
                 channels[i] = out_padded[i].channel(q);
-            float* outptr = out.channel(q);
+            auto out_channel = out.channel(q);
             #pragma omp parallel for
             for (int i=0 ; i<h ; i++){
+                float* outptr = out_channel.row(i);
                 const float* ptr0 = channels[0].row(i);
                 const float* ptr1 = channels[1].row(i) + w_padded - 1;
                 const float* ptr2 = channels[2].row(h_padded - 1 - i) + w_padded - 1;
@@ -834,7 +876,7 @@ public:
                     const float* ptr6 = channels[6].row(w_padded - 1 - j) + h_padded - 1 - i;
                     const float* ptr7 = channels[7].row(w_padded - 1 - j) + i;
                     float v = (*ptr0++ + *ptr1-- + *ptr2-- + *ptr3++ + *ptr4 + *ptr5 + *ptr6 + *ptr7) / 8;
-                    *outptr++ = v * 255.f + 0.5f;
+                    *outptr++ = v * norm + clip_eps;
                 }
             }
         }
@@ -850,13 +892,16 @@ public:
     // 将插值结果反归一化去除填充
     void func_postproc(ncnn::Mat& out_padded, ncnn::Mat& out){
         if(out.empty()) out.create(w, h, c, (size_t)4u, 1);
+        const float norm = use_int8_storage ? 255.f : 1.f;
+        const float clip_eps = use_int8_storage ? 0.5f : 0.f;
         for (int q=0 ; q<3 ; q++){
-            float* outptr = out.channel(q);
+            auto out_channel = out.channel(q);
             #pragma omp parallel for
             for (int i=0 ; i<out.h ; i++){
+                float* outptr = out_channel.row(i);
                 const float* ptr = out_padded.channel(q).row(i);
                 for (int j = 0; j<out.w; j++){
-                    *outptr++ = *ptr++ * 255.f + 0.5f;
+                    *outptr++ = *ptr++ * norm + clip_eps;
                 }
             }
         }
@@ -904,14 +949,16 @@ ncnn::Mat RIFE::process_buf(const ncnn::Mat &in0image, const ncnn::Mat &in1image
     }
 #endif
 
-    auto pixel0data = (unsigned char*)in0image.data;
-    auto pixel1data = (unsigned char*)in1image.data;
     const int& w = in0image.w;
     const int& h = in0image.h;
     const int channels = 3;
 
     if(outimage.empty())
-        outimage.create(w, h, (size_t)channels, 1);
+        if (use_int8_storage) {
+            outimage.create(w, h, (size_t)channels, 1);
+        } else {
+            outimage.create(w, h, channels);
+        }
     
     int w_padded = (w + padding-1) / padding * padding;
     int h_padded = (h + padding-1) / padding * padding;
@@ -931,12 +978,7 @@ ncnn::Mat RIFE::process_buf(const ncnn::Mat &in0image, const ncnn::Mat &in1image
 
         ncnn::VkMat in0_gpu, in1_gpu;
         if(buf0_gpu.empty()){
-            ncnn::Mat in;
-            if(opt.use_fp16_storage && opt.use_int8_storage)
-                in = ncnn::Mat(w, h, pixel0data, (size_t)channels, 1);
-            else
-                in = ncnn::Mat::from_pixels(pixel0data, ncnn::Mat::PIXEL_RGB, w, h);
-            cmd.record_clone(in, in0_gpu, opt);
+            cmd.record_clone(in0image, in0_gpu, opt);
             if(tta_mode){
                 buf0_gpu.resize(8);
                 gpu_ctx.func_tta_img_pad(buf0_gpu.data(), in0_gpu, rife_preproc);
@@ -946,12 +988,7 @@ ncnn::Mat RIFE::process_buf(const ncnn::Mat &in0image, const ncnn::Mat &in1image
             }
         }
         if(buf1_gpu.empty()){
-            ncnn::Mat in;
-            if(opt.use_fp16_storage && opt.use_int8_storage)
-                in = ncnn::Mat(w, h, pixel1data, (size_t)channels, 1);
-            else
-                in = ncnn::Mat::from_pixels(pixel1data, ncnn::Mat::PIXEL_RGB, w, h);
-            cmd.record_clone(in, in1_gpu, opt);
+            cmd.record_clone(in1image, in1_gpu, opt);
             if(tta_mode){
                 buf1_gpu.resize(8);
                 gpu_ctx.func_tta_img_pad(buf1_gpu.data(), in1_gpu, rife_preproc);
@@ -977,27 +1014,23 @@ ncnn::Mat RIFE::process_buf(const ncnn::Mat &in0image, const ncnn::Mat &in1image
         vkdev->reclaim_blob_allocator(blob_vkallocator);
         vkdev->reclaim_staging_allocator(staging_vkallocator);
     }else{
-        CpuContext cpu_ctx(w, h, channels, w_padded, h_padded);
+        CpuContext cpu_ctx(w, h, channels, w_padded, h_padded, use_int8_storage);
         if(buf0.empty()){
-            ncnn::Mat in;
-            in = ncnn::Mat::from_pixels(pixel0data, ncnn::Mat::PIXEL_RGB, w, h);
             if(tta_mode){
                 buf0.resize(8);
-                cpu_ctx.func_tta_img_pad(buf0.data(), in);
+                cpu_ctx.func_tta_img_pad(buf0.data(), in0image);
             }else{
                 buf0.resize(1);
-                cpu_ctx.func_img_pad(buf0[0], in);
+                cpu_ctx.func_img_pad(buf0[0], in0image);
             }
         }
         if(buf1.empty()){
-            ncnn::Mat in;
-            in = ncnn::Mat::from_pixels(pixel1data, ncnn::Mat::PIXEL_RGB, w, h);
             if(tta_mode){
                 buf1.resize(8);
-                cpu_ctx.func_tta_img_pad(buf1.data(), in);
+                cpu_ctx.func_tta_img_pad(buf1.data(), in1image);
             }else{
                 buf1.resize(1);
-                cpu_ctx.func_img_pad(buf1[0], in);
+                cpu_ctx.func_img_pad(buf1[0], in1image);
             }
         }
         
@@ -1030,8 +1063,6 @@ void RIFE::buf_clear() {
 
 int RIFE::process_v4_gpu(const ncnn::Mat& in0image, const ncnn::Mat& in1image, float timestep, ncnn::Mat& outimage) const
 {
-    auto pixel0data = (unsigned char*)in0image.data;
-    auto pixel1data = (unsigned char*)in1image.data;
     const int w = in0image.w;
     const int h = in0image.h;
     const int channels = 3;
@@ -1054,20 +1085,8 @@ int RIFE::process_v4_gpu(const ncnn::Mat& in0image, const ncnn::Mat& in1image, f
 
     // upload
     ncnn::VkMat in0_gpu, in1_gpu;
-    {
-        ncnn::Mat in;
-        if(opt.use_fp16_storage && opt.use_int8_storage){
-            in = ncnn::Mat(w, h, pixel0data, (size_t)channels, 1);
-            cmd.record_clone(in, in0_gpu, opt);
-            in = ncnn::Mat(w, h, pixel1data, (size_t)channels, 1);
-            cmd.record_clone(in, in1_gpu, opt);
-        }else{
-            in = ncnn::Mat::from_pixels(pixel0data, ncnn::Mat::PIXEL_RGB, w, h);
-            cmd.record_clone(in, in0_gpu, opt);
-            in = ncnn::Mat::from_pixels(pixel1data, ncnn::Mat::PIXEL_RGB, w, h);
-            cmd.record_clone(in, in1_gpu, opt);
-        }
-    }
+    cmd.record_clone(in0image, in0_gpu, opt);
+    cmd.record_clone(in1image, in1_gpu, opt);
 
     if(tta_mode){
         ncnn::VkMat in0_gpu_padded[8], in1_gpu_padded[8];
@@ -1095,8 +1114,6 @@ int RIFE::process_v4_gpu(const ncnn::Mat& in0image, const ncnn::Mat& in1image, f
 }
 int RIFE::process_v4_cpu(const ncnn::Mat& in0image, const ncnn::Mat& in1image, float timestep, ncnn::Mat& outimage) const
 {
-    const unsigned char* pixel0data = (const unsigned char*)in0image.data;
-    const unsigned char* pixel1data = (const unsigned char*)in1image.data;
     const int w = in0image.w;
     const int h = in0image.h;
     const int channels = 3;
@@ -1106,16 +1123,13 @@ int RIFE::process_v4_cpu(const ncnn::Mat& in0image, const ncnn::Mat& in1image, f
     w_padded = (w + padding - 1) / padding * padding;
     h_padded = (h + padding - 1) / padding * padding;
 
-    CpuContext cpu_ctx(w, h, channels, w_padded, h_padded);
+    CpuContext cpu_ctx(w, h, channels, w_padded, h_padded, use_int8_storage);
 
     if (tta_mode){
         // preproc and border padding
-        ncnn::Mat in0_padded[8], in1_padded[8], in;
-        in = ncnn::Mat::from_pixels(pixel0data, ncnn::Mat::PIXEL_RGB, w, h);
-        cpu_ctx.func_tta_img_pad(in0_padded, in);
-        in = ncnn::Mat::from_pixels(pixel1data, ncnn::Mat::PIXEL_RGB, w, h);
-        cpu_ctx.func_tta_img_pad(in1_padded, in);
-        in.release();
+        ncnn::Mat in0_padded[8], in1_padded[8];
+        cpu_ctx.func_tta_img_pad(in0_padded, in0image);
+        cpu_ctx.func_tta_img_pad(in1_padded, in1image);
         if(tta_temporal_mode){
             workflow_v4_tta_temporal_cpu(in0_padded, in1_padded, timestep, outimage, cpu_ctx);
         }else{
@@ -1123,12 +1137,9 @@ int RIFE::process_v4_cpu(const ncnn::Mat& in0image, const ncnn::Mat& in1image, f
         }
     }else{
         // preproc and border padding
-        ncnn::Mat in0_padded, in1_padded, in;
-        in = ncnn::Mat::from_pixels(pixel0data, ncnn::Mat::PIXEL_RGB, w, h);
-        cpu_ctx.func_img_pad(in0_padded, in);
-        in = ncnn::Mat::from_pixels(pixel1data, ncnn::Mat::PIXEL_RGB, w, h);
-        cpu_ctx.func_img_pad(in1_padded, in);
-        in.release();
+        ncnn::Mat in0_padded, in1_padded;
+        cpu_ctx.func_img_pad(in0_padded, in0image);
+        cpu_ctx.func_img_pad(in1_padded, in1image);
         if(tta_temporal_mode)
             workflow_v4_temporal_cpu(in0_padded, in1_padded, timestep, outimage, cpu_ctx);
         else
@@ -1139,28 +1150,18 @@ int RIFE::process_v4_cpu(const ncnn::Mat& in0image, const ncnn::Mat& in1image, f
 
 int RIFE::workflow_v4_gpu(ncnn::VkMat &in0_gpu_padded, ncnn::VkMat &in1_gpu_padded, float timestep, ncnn::Mat &out, ncnn::Option &opt, GpuContext &gpu_ctx) const{
     ncnn::VkMat timestep_gpu_padded, out_gpu_padded, out_gpu;
-    ncnn::Mat out_tmp;
     gpu_ctx.func_time_pad(timestep_gpu_padded, timestep, rife_v4_timestep);
     gpu_ctx.func_calc_out(flownet, in0_gpu_padded, in1_gpu_padded, timestep_gpu_padded, out_gpu_padded);
-    if(opt.use_fp16_storage && opt.use_int8_storage){
-        out_gpu.create(out.w, out.h, (size_t)(out.c*out.elemsize), 1, gpu_ctx.blob_vkallocator);
-        out_tmp = out;
-    }else{
-        out_gpu.create(out.w, out.h, (int)(out.c*out.elemsize), (size_t)4u, 1, gpu_ctx.blob_vkallocator);
-    }
+    out_gpu.create_like(out, gpu_ctx.blob_vkallocator);
     gpu_ctx.func_postproc(out_gpu_padded, out_gpu, rife_postproc);
-    gpu_ctx.cmd.record_clone(out_gpu, out_tmp, opt);
+    gpu_ctx.cmd.record_clone(out_gpu, out, opt);
     gpu_ctx.cmd.submit_and_wait();
-    if(!(opt.use_fp16_storage && opt.use_int8_storage)){
-        out_tmp.to_pixels((unsigned char*)out.data, ncnn::Mat::PIXEL_RGB);
-    }
     return 0;
 }
 int RIFE::workflow_v4_temporal_gpu(ncnn::VkMat &in0_gpu_padded, ncnn::VkMat &in1_gpu_padded, float timestep, ncnn::Mat &out, ncnn::Option &opt, GpuContext &gpu_ctx) const{
     ncnn::VkMat timestep_gpu_padded, timestep_gpu_padded_reversed;
     ncnn::VkMat flow[4], flow_reversed[4];
     ncnn::VkMat out_gpu_padded, out_gpu_padded_reversed, out_gpu;
-    ncnn::Mat out_tmp;
     gpu_ctx.func_time_pad(timestep_gpu_padded, timestep, rife_v4_timestep);
     gpu_ctx.func_time_pad(timestep_gpu_padded_reversed, 1.f-timestep, rife_v4_timestep);
     for(int fi=0 ; fi<4 ; fi++){
@@ -1171,25 +1172,16 @@ int RIFE::workflow_v4_temporal_gpu(ncnn::VkMat &in0_gpu_padded, ncnn::VkMat &in1
     gpu_ctx.func_calc_out_by_flow(flownet, in0_gpu_padded, in1_gpu_padded, timestep_gpu_padded, flow, out_gpu_padded);
     gpu_ctx.func_calc_out_by_flow(flownet, in1_gpu_padded, in0_gpu_padded, timestep_gpu_padded_reversed, flow_reversed, out_gpu_padded_reversed);
     gpu_ctx.func_merge_out(out_gpu_padded, out_gpu_padded_reversed, rife_out_tta_temporal_avg);
-    if(opt.use_fp16_storage && opt.use_int8_storage){
-        out_gpu.create(out.w, out.h, (size_t)(out.c*out.elemsize), 1, gpu_ctx.blob_vkallocator);
-        out_tmp = out;
-    }else{
-        out_gpu.create(out.w, out.h, (int)(out.c*out.elemsize), (size_t)4u, 1, gpu_ctx.blob_vkallocator);
-    }
+    out_gpu.create_like(out, gpu_ctx.blob_vkallocator);
     gpu_ctx.func_postproc(out_gpu_padded, out_gpu, rife_postproc);
-    gpu_ctx.cmd.record_clone(out_gpu, out_tmp, opt);
+    gpu_ctx.cmd.record_clone(out_gpu, out, opt);
     gpu_ctx.cmd.submit_and_wait();
-    if(!(opt.use_fp16_storage && opt.use_int8_storage)){
-        out_tmp.to_pixels((unsigned char*)out.data, ncnn::Mat::PIXEL_RGB);
-    }
     return 0;
 }
 int RIFE::workflow_v4_tta_gpu(ncnn::VkMat in0_gpu_padded[8], ncnn::VkMat in1_gpu_padded[8], float timestep, ncnn::Mat &out, ncnn::Option &opt, GpuContext &gpu_ctx) const{
     ncnn::VkMat timestep_gpu_padded[2];
     ncnn::VkMat flow[8][4];
     ncnn::VkMat out_gpu_padded[8], out_gpu;
-    ncnn::Mat out_tmp;
     gpu_ctx.func_tta_time_pad(timestep_gpu_padded, timestep, rife_v4_timestep);
     for(int fi=0 ; fi<4 ; fi++){
         for(int ti=0 ; ti<8 ; ti++)
@@ -1198,25 +1190,16 @@ int RIFE::workflow_v4_tta_gpu(ncnn::VkMat in0_gpu_padded[8], ncnn::VkMat in1_gpu
     }
     for(int ti=0 ; ti<8 ; ti++)
         gpu_ctx.func_calc_out_by_flow(flownet, in0_gpu_padded[ti], in1_gpu_padded[ti], timestep_gpu_padded[ti/4], flow[ti], out_gpu_padded[ti]);
-    if(opt.use_fp16_storage && opt.use_int8_storage){
-        out_gpu.create(out.w, out.h, (size_t)(out.c*out.elemsize), 1, gpu_ctx.blob_vkallocator);
-        out_tmp = out;
-    }else{
-        out_gpu.create(out.w, out.h, (int)(out.c*out.elemsize), (size_t)4u, 1, gpu_ctx.blob_vkallocator);
-    }
+    out_gpu.create_like(out, gpu_ctx.blob_vkallocator);
     gpu_ctx.func_tta_postproc(out_gpu_padded, out_gpu, rife_postproc);
-    gpu_ctx.cmd.record_clone(out_gpu, out_tmp, opt);
+    gpu_ctx.cmd.record_clone(out_gpu, out, opt);
     gpu_ctx.cmd.submit_and_wait();
-    if(!(opt.use_fp16_storage && opt.use_int8_storage)){
-        out_tmp.to_pixels((unsigned char*)out.data, ncnn::Mat::PIXEL_RGB);
-    }
     return 0;
 }
 int RIFE::workflow_v4_tta_temporal_gpu(ncnn::VkMat in0_gpu_padded[8], ncnn::VkMat in1_gpu_padded[8], float timestep, ncnn::Mat &out, ncnn::Option &opt, GpuContext &gpu_ctx) const{
     ncnn::VkMat timestep_gpu_padded[2], timestep_gpu_padded_reversed[2];
     ncnn::VkMat flow[8][4], flow_reversed[8][4];
     ncnn::VkMat out_gpu_padded[8], out_gpu_padded_reversed[8], out_gpu;
-    ncnn::Mat out_tmp;
     gpu_ctx.func_tta_time_pad(timestep_gpu_padded, timestep, rife_v4_timestep);
     gpu_ctx.func_tta_time_pad(timestep_gpu_padded_reversed, 1.f-timestep, rife_v4_timestep);
     for(int fi=0 ; fi<4 ; fi++){
@@ -1233,34 +1216,31 @@ int RIFE::workflow_v4_tta_temporal_gpu(ncnn::VkMat in0_gpu_padded[8], ncnn::VkMa
         gpu_ctx.func_calc_out_by_flow(flownet, in1_gpu_padded[ti], in0_gpu_padded[ti], timestep_gpu_padded_reversed[ti/4], flow_reversed[ti], out_gpu_padded_reversed[ti]);
         gpu_ctx.func_merge_out(out_gpu_padded[ti], out_gpu_padded_reversed[ti], rife_out_tta_temporal_avg);
     }
-    if(opt.use_fp16_storage && opt.use_int8_storage){
-        out_gpu.create(out.w, out.h, (size_t)(out.c*out.elemsize), 1, gpu_ctx.blob_vkallocator);
-        out_tmp = out;
-    }else{
-        out_gpu.create(out.w, out.h, (int)(out.c*out.elemsize), (size_t)4u, 1, gpu_ctx.blob_vkallocator);
-    }
+    out_gpu.create_like(out, gpu_ctx.blob_vkallocator);
     gpu_ctx.func_tta_postproc(out_gpu_padded, out_gpu, rife_postproc);
-    gpu_ctx.cmd.record_clone(out_gpu, out_tmp, opt);
+    gpu_ctx.cmd.record_clone(out_gpu, out, opt);
     gpu_ctx.cmd.submit_and_wait();
-    if(!(opt.use_fp16_storage && opt.use_int8_storage)){
-        out_tmp.to_pixels((unsigned char*)out.data, ncnn::Mat::PIXEL_RGB);
-    }
     return 0;
 }
 
 int RIFE::workflow_v4_cpu(ncnn::Mat &in0_padded, ncnn::Mat &in1_padded, float timestep, ncnn::Mat &out,CpuContext &cpu_ctx) const{
-    ncnn::Mat timestep_padded, out_padded, out_tmp;
+    ncnn::Mat timestep_padded, out_padded;
     timestep_padded.create(cpu_ctx.w_padded, cpu_ctx.h_padded, 1);
     timestep_padded.fill(timestep);
     cpu_ctx.func_calc_out(flownet, in0_padded, in1_padded, timestep_padded, out_padded);
-    cpu_ctx.func_postproc(out_padded, out_tmp);
-    out_tmp.to_pixels((unsigned char*)out.data, ncnn::Mat::PIXEL_RGB);
+    if (use_int8_storage) {
+        ncnn::Mat out_tmp;
+        cpu_ctx.func_postproc(out_padded, out_tmp);
+        out_tmp.to_pixels((uint8_t*)out.data, ncnn::Mat::PIXEL_RGB);
+    } else {
+        cpu_ctx.func_postproc(out_padded, out);
+    }
     return 0;
 }
 int RIFE::workflow_v4_temporal_cpu(ncnn::Mat &in0_padded, ncnn::Mat &in1_padded, float timestep, ncnn::Mat &out,CpuContext &cpu_ctx) const{
     ncnn::Mat timestep_padded, timestep_padded_reversed;
     ncnn::Mat flow[4], flow_reversed[4];
-    ncnn::Mat out_padded, out_padded_reversed, out_tmp;
+    ncnn::Mat out_padded, out_padded_reversed;
     timestep_padded.create(cpu_ctx.w_padded, cpu_ctx.h_padded, 1);
     timestep_padded_reversed.create(cpu_ctx.w_padded, cpu_ctx.h_padded, 1);
     timestep_padded.fill(timestep);
@@ -1272,14 +1252,19 @@ int RIFE::workflow_v4_temporal_cpu(ncnn::Mat &in0_padded, ncnn::Mat &in1_padded,
     }
     cpu_ctx.func_calc_out_by_flow(flownet, in0_padded, in1_padded, timestep_padded, flow, out_padded);
     cpu_ctx.func_calc_out_by_flow(flownet, in1_padded, in0_padded, timestep_padded_reversed, flow_reversed, out_padded_reversed);
-    cpu_ctx.func_merge_out(out_padded, out_padded_reversed, out_tmp);
-    out_tmp.to_pixels((unsigned char*)out.data, ncnn::Mat::PIXEL_RGB);
+    if (use_int8_storage) {
+        ncnn::Mat out_tmp;
+        cpu_ctx.func_merge_out(out_padded, out_padded_reversed, out_tmp);
+        out_tmp.to_pixels((uint8_t*)out.data, ncnn::Mat::PIXEL_RGB);
+    } else {
+        cpu_ctx.func_merge_out(out_padded, out_padded_reversed, out);
+    }
     return 0;
 
 }
 int RIFE::workflow_v4_tta_cpu(ncnn::Mat in0_padded[8], ncnn::Mat in1_padded[8], float timestep, ncnn::Mat &out,CpuContext &cpu_ctx) const{
     ncnn::Mat timestep_padded[2], flow[8][4];
-    ncnn::Mat out_padded[8], out_tmp;
+    ncnn::Mat out_padded[8];
     timestep_padded[0].create(cpu_ctx.w_padded, cpu_ctx.h_padded, 1);
     timestep_padded[1].create(cpu_ctx.h_padded, cpu_ctx.w_padded, 1);
     timestep_padded[0].fill(timestep);
@@ -1291,14 +1276,19 @@ int RIFE::workflow_v4_tta_cpu(ncnn::Mat in0_padded[8], ncnn::Mat in1_padded[8], 
     }
     for(int ti=0 ; ti<8 ; ti++)
         cpu_ctx.func_calc_out_by_flow(flownet, in0_padded[ti], in1_padded[ti], timestep_padded[ti/4], flow[ti], out_padded[ti]);
-    cpu_ctx.func_tta_postproc(out_padded, out_tmp);
-    out_tmp.to_pixels((unsigned char*)out.data, ncnn::Mat::PIXEL_RGB);
+    if (use_int8_storage) {
+        ncnn::Mat out_tmp;
+        cpu_ctx.func_tta_postproc(out_padded, out_tmp);
+        out_tmp.to_pixels((uint8_t*)out.data, ncnn::Mat::PIXEL_RGB);
+    } else {
+        cpu_ctx.func_tta_postproc(out_padded, out);
+    }
     return 0;
 }
 int RIFE::workflow_v4_tta_temporal_cpu(ncnn::Mat in0_padded[8], ncnn::Mat in1_padded[8], float timestep, ncnn::Mat &out,CpuContext &cpu_ctx) const{
     ncnn::Mat timestep_padded[2], timestep_padded_reversed[2];
     ncnn::Mat flow[8][4], flow_reversed[8][4];
-    ncnn::Mat out_padded[8], out_padded_reversed[8], out_tmp;
+    ncnn::Mat out_padded[8], out_padded_reversed[8];
     timestep_padded[0].create(cpu_ctx.w_padded, cpu_ctx.h_padded, 1);
     timestep_padded[1].create(cpu_ctx.h_padded, cpu_ctx.w_padded, 1);
     timestep_padded[0].fill(timestep);
@@ -1320,7 +1310,12 @@ int RIFE::workflow_v4_tta_temporal_cpu(ncnn::Mat in0_padded[8], ncnn::Mat in1_pa
         cpu_ctx.func_calc_out_by_flow(flownet, in0_padded[ti], in1_padded[ti], timestep_padded[ti/4], flow[ti], out_padded[ti]);
         cpu_ctx.func_calc_out_by_flow(flownet, in1_padded[ti], in0_padded[ti], timestep_padded_reversed[ti/4], flow_reversed[ti], out_padded_reversed[ti]);
     }
-    cpu_ctx.func_tta_tpr_postproc(out_padded, out_padded_reversed, out_tmp);
-    out_tmp.to_pixels((unsigned char*)out.data, ncnn::Mat::PIXEL_RGB);
+    if (use_int8_storage) {
+        ncnn::Mat out_tmp;
+        cpu_ctx.func_tta_tpr_postproc(out_padded, out_padded_reversed, out_tmp);
+        out_tmp.to_pixels((uint8_t*)out.data, ncnn::Mat::PIXEL_RGB);
+    } else {
+        cpu_ctx.func_tta_tpr_postproc(out_padded, out_padded_reversed, out);
+    }
     return 0;
 }

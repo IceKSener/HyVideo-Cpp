@@ -11,7 +11,7 @@
 class RIFE
 {
 public:
-    RIFE(int gpuid, bool tta_mode = false, bool tta_temporal_mode = false, bool uhd_mode = false, int num_threads = 1, bool rife_v2 = false, bool rife_v4 = false, int padding = 32);
+    RIFE(int gpuid, bool tta_mode = false, bool tta_temporal_mode = false, bool uhd_mode = false, int num_threads = 1, bool rife_v2 = false, bool rife_v4 = false, int padding = 32, bool use_int8_storage=true);
     ~RIFE();
 
 #if _WIN32
@@ -75,6 +75,7 @@ private:
     bool rife_v2;
     bool rife_v4;
     int padding;
+    bool use_int8_storage = true;
     
     //为连续补帧做的缓存
     std::vector<ncnn::Mat> buf0;

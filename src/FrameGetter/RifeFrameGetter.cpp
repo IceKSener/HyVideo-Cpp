@@ -32,6 +32,10 @@ RifeFrameGetter::RifeFrameGetter(const shared_ptr<IFreamGetter>& getter, const A
     info.model = args.model;
     info.use_gpu = args.use_gpu;
     info.gpu_index = args.gpu_index;
+    info.tta_mode = args.tta;
+    info.tta_temporal_mode = args.tta_temporal;
+    // TODO 支持 UHD模式
+    // info.uhd_mode = args.uhd;
 }
 
 RifeFrameGetter::RifeFrameGetter(RifeFrameGetter &&rfg)
@@ -78,8 +82,9 @@ void RifeFrameGetter::_initRIFE(){
     // TODO 不适合多线程使用一个模型实例
     const string& model = info.model;
 
-    // TODO 分析输入模型的参数(TTA，uhd等)
-    bool tta_mode = false, tta_temporal_mode = false, uhd_mode = false;
+    bool tta_mode = info.tta_mode, tta_temporal_mode = info.tta_temporal_mode;
+    // TODO 支持 UHD模式
+    bool uhd_mode = info.uhd_mode;
     
     stringstream _key;
     _key << model;
@@ -98,7 +103,7 @@ void RifeFrameGetter::_initRIFE(){
     if (model.find("rife-v2") != string::npos)      rife_v2 = true;
     else if (model.find("rife-v3") != string::npos) rife_v2 = true;
     else if (model.find("rife-v4") != string::npos) rife_v4 = true;
-    status.rife = new RIFE(info.use_gpu?info.gpu_index:-1, tta_mode, tta_temporal_mode, uhd_mode, info.use_gpu?1:GlobalConfig.cpu_num, rife_v2, rife_v4);
+    status.rife = new RIFE(info.use_gpu?info.gpu_index:-1, tta_mode, tta_temporal_mode, uhd_mode, info.use_gpu?1:GlobalConfig.cpu_num, rife_v2, rife_v4, 32, false);
     
     string model_dir = "./models/RIFE/" + model;
 #ifdef _WIN32
@@ -111,7 +116,7 @@ void RifeFrameGetter::_initRIFE(){
 
 void RifeFrameGetter::_initConverter(int width, int height){
     if (cvt) return;
-    cvt = new FrameConvert(width, height, AV_PIX_FMT_RGB24);
+    cvt = new FrameConvert(width, height, AV_PIX_FMT_GBRPF32LE);
 }
 
 HvFrame RifeFrameGetter::_makeMiddelFrame(double timestep) {
@@ -122,31 +127,32 @@ HvFrame RifeFrameGetter::_makeMiddelFrame(double timestep) {
     // 将f0、f1转为RGB格式
     const int w=f1.fr->width, h=f1.fr->height;
     Mat m0, m1; // m0，m1仅用于存储图片宽高和数据地址
-    if (f0.fr->format==AV_PIX_FMT_RGB24 && f0.fr->width*3==f0.fr->linesize[0]) {
-        m0 = Mat(w, h, f0.fr->data[0], (size_t)3, 1);
+    if (f0.isRGBFP) {
+        m0 = Mat(w, h, 3, f0.fr->buf[0]->data);
     } else {
         if (!rgb_valid[0]) {
-            f0_rgb.createBuffer(w, h, AV_PIX_FMT_RGB24, 1);
+            if (f0_rgb.isEmpty()) f0_rgb.createRGBFP(w, h);
             cvt->convert(f0, f0_rgb);
             rgb_valid[0] = true;
         }
-        m0 = Mat(w, h, f0_rgb.fr->data[0], (size_t)3, 1);
+        m0 = Mat(w, h, 3, f0_rgb.fr->buf[0]->data);
     }
-    if (f1.fr->format==AV_PIX_FMT_RGB24 && f1.fr->width*3==f1.fr->linesize[0]) {
-        m1 = Mat(w, h, f1.fr->data[0], (size_t)3, 1);
+    if (f1.isRGBFP) {
+        m1 = Mat(w, h, 3, f1.fr->buf[0]->data);
     } else {
         if (!rgb_valid[1]) {
-            f1_rgb.createBuffer(w, h, AV_PIX_FMT_RGB24, 1);
+            if (f1_rgb.isEmpty()) f1_rgb.createRGBFP(w, h);
             cvt->convert(f1, f1_rgb);
             rgb_valid[1] = true;
         }
-        m1 = Mat(w, h, f1_rgb.fr->data[0], (size_t)3, 1);
+        m1 = Mat(w, h, 3, f1_rgb.fr->buf[0]->data);
     }
     HvFrame fr_out;
-    fr_out.createBuffer(w, h, AV_PIX_FMT_RGB24, 1);
-    Mat mo(w, h, fr_out.fr->data[0], (size_t)3, 1);
+    fr_out.createRGBFP(w, h);
+    Mat mo(w, h, 3, fr_out.fr->buf[0]->data);
     status.rife->process_buf(m0, m1, timestep, mo);
     
+    av_frame_copy_props(fr_out.fr, f1.fr);
     rescaleFrame(fr_out.fr, f1.fr->time_base, f0_pts+(f1_pts-f0_pts)*timestep);
     ++fr_index;
     return fr_out;

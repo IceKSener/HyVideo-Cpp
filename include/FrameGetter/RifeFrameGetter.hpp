@@ -16,6 +16,10 @@ public:
         bool use_gpu = false;
         int gpu_index = 0;
         std::string model = "rife-v4.22-lite";
+        bool tta = false;
+        bool tta_temporal = false;
+        // TODO 支持 UHD模式
+        // bool uhd = false;
     };
 
     RifeFrameGetter(const std::shared_ptr<IFreamGetter>& getter, const Args& args);
@@ -31,6 +35,7 @@ private:
     struct _info {
         std::string model;
         bool use_gpu;
+        bool tta_mode, tta_temporal_mode, uhd_mode=false;
         int gpu_index;
         AVRational fpsx = {1, 1};
         std::optional<std::vector<int8_t>> process;

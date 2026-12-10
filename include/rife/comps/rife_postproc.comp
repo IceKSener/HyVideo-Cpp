@@ -41,12 +41,12 @@ void main()
 
     float v = float(bottom_blob_data[gz * p.cstep + gy * p.w + gx]);
 
+#if NCNN_int8_storage
     const float denorm_val = 255.f;
-    const float clip_eps = 1.5f;
+    const float clip_eps = 0.5f;
 
     v = v * denorm_val + clip_eps;
 
-#if NCNN_int8_storage
     int v_offset = gy * p.outw + gx;
 
     uint v32 = clamp(uint(floor(v)), 0, 255);
