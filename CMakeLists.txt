@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10.0)
+cmake_minimum_required(VERSION 3.21)
 project(HyVideo VERSION 0.1.0 LANGUAGES C CXX)
 
 # set(CMAKE_VERBOSE_MAKEFILE ON)
@@ -12,16 +12,16 @@ add_compile_definitions("$<$<CONFIG:Debug>:DEBUG>")
 
 include_directories(${PROJECT_SOURCE_DIR}/include)
 
-find_package(PkgConfig REQUIRED)
 find_package(ncnn REQUIRED)
 if(MSVC)
     SET(FFMPEG_LIBRARIES avcodec avformat avutil swscale)
     link_directories(${FFMPEG_ROOT}/lib)
     include_directories(${FFMPEG_ROOT}/include)
 else()
-    pkg_check_modules(FFMPEG REQUIRED libavcodec libavformat libavutil libswscale)
-    link_directories(${FFMPEG_LIBRARY_DIRS})
-    include_directories(${FFMPEG_INCLUDE_DIRS})
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
+        libavcodec libavformat libavutil libswscale)
+    set(FFMPEG_LIBRARIES PkgConfig::FFMPEG)
 endif()
 
 file(GLOB_RECURSE other_cpp CONFIGURE_DEPENDS src/*.cpp)
@@ -73,12 +73,26 @@ add_custom_target(GenerateShaderHeaders
 # 确保在编译前生成shader头文件
 add_dependencies(HyVideo GenerateShaderHeaders)
 
-# 构造时将configs复制到目录下
-add_custom_command(
-    TARGET HyVideo  # 关联到 HyVideo 目标
-    PRE_BUILD     # 执行时机：编译目标前
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${project_dir}/configs  # 源目录
-            ${project_dir}/bin/configs  # 目标目录
-    COMMENT "Copying configs directory to bin/configs"  # 构建时打印提示
+install(
+    DIRECTORY ${project_dir}/configs/
+    DESTINATION bin/configs
 )
+
+install(
+    TARGETS HyVideo
+    RUNTIME_DEPENDENCY_SET hv_deps
+    RUNTIME DESTINATION bin
+)
+if(MSVC)
+    install(
+        RUNTIME_DEPENDENCY_SET hv_deps
+        DIRECTORIES ${FFMPEG_ROOT}/bin
+        PRE_EXCLUDE_REGEXES
+            [[api-ms-win-.*]]      # 排除所有 api-ms-win- 系统 API 集
+            [[ext-ms-.*]]          # 排除所有 ext-ms- 系统扩展 API 集
+            [[kernel32\.dll]]      # 排除 kernel32 本身
+        POST_EXCLUDE_REGEXES
+            [[.*[Ss]ystem32[/\\].*]]   # 排除 System32 目录下的任何 DLL
+        RUNTIME DESTINATION bin
+    )
+endif()

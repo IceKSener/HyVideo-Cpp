@@ -59,7 +59,7 @@ void InputVideo::print(){
         , v_stream->time_base.num, v_stream->time_base.den, v_stream->duration*av_q2d(v_stream->time_base));
     for(int i=0; i<a_streams.size() ; ++i){
         auto& as=a_streams[i];
-        AvLog("AStream#%d Duration: " PRId64 "(base:%d/%d - %.2lfs)\n",i, as->duration
+        AvLog("AStream#%d Duration: %" PRId64 "(base:%d/%d - %.2lfs)\n",i, as->duration
             , as->time_base.num, as->time_base.den, as->duration*av_q2d(as->time_base));
     }
     AvLog("==============================\n");

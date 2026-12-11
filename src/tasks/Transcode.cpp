@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <memory>
 #include <chrono>
+#include <sstream>
 
 extern "C"{
     #include "libavutil/pixdesc.h"
@@ -384,7 +385,7 @@ bool Task::_taskTranscode() {
                 h = round(h/ALIGN)*ALIGN;
 
                 vd_out.setWxH(w, h);
-                converters.emplace_back(w, h, vd_out.getInfo().pix_fmt);
+                converters.emplace_back((int)w, (int)h, vd_out.getInfo().pix_fmt);
             }
             // 为每个流配置映射
             unordered_map<int,int> mapping;
