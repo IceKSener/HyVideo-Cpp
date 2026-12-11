@@ -95,7 +95,7 @@ static vector<json> FlatImports(const vector<string>& conf_names){
 
     // 反向入栈
     for (auto it=conf_names.rbegin() ; it!=conf_names.rend() ; ++it)
-        conf_to_read.push(*it);
+        if (!it->empty()) conf_to_read.push(*it);
     
     while (!conf_to_read.empty()) {
         string conf_name = conf_to_read.top();
