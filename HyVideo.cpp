@@ -41,9 +41,9 @@ Task analyzeTask(const string& str) {
     string type = tolower(clips[0]);
     TaskType tasktype;
     TaskArgs args;
-    if (type == "calc") {
+    if (type=="calc" || type=="c") {
         tasktype = CALC_SCORES;
-    } else if (type == "transcode") {
+    } else if (type=="transcode" || type=="t") {
         tasktype = TRANSCODE;
     } else {
         ThrowErr("未知任务: "+type);

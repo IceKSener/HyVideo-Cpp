@@ -240,12 +240,12 @@ static const AVCodec* searchEncoder(const std::string &codec_name){
 bool Task::_taskTranscode() {
     const int TOTAL_INPUTS = inputs.size();
     // 设置输出目标配置
-    vector<_target> targets = ReadTargets(getStr("conf_out"));
+    vector<_target> targets = ReadTargets(getStr("conf_out")+';'+getStr("co"));
     if (targets.empty()) ThrowErr("请指定视频输出配置");
     const int TOTAL_TARGETS = targets.size();
 
     // 读取处理配置
-    _process process_cfg = ReadProcess(getStr("conf_in"));
+    _process process_cfg = ReadProcess(getStr("conf_in")+';'+getStr("ci"));
 
     AvLog("<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
     AvLog("Task: Transcode\n");
