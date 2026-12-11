@@ -85,7 +85,7 @@ int main(int argc, char *argv[]) {
                 string s_arg = tolower(arg);
                 if (s_arg=="-t" || s_arg=="--thread") {
                     GlobalConfig.setCpuNum(atoi(ap.nextArg(true)));
-                } else if (s_arg=="-s" || s_arg=="--strict") {
+                } else if (s_arg=="-n" || s_arg=="--no-strict") {
                     GlobalConfig.exit_on_error = false;
                 }
             } else {
