@@ -436,7 +436,7 @@ static Score CalcScore(InputVideo& vd, ScoreType type) {
 }
 
 bool Task::_taskCalcScores(){
-    string typeStr = tolower(args["type"].value_or("mse"));
+    string typeStr = tolower(getStr("type", "mse"));
     ScoreType type;
     bool coverAll = false;
     if (typeStr=="mse") type = ScoreType::MSE;
@@ -444,10 +444,14 @@ bool Task::_taskCalcScores(){
     else if (typeStr=="bhis") type = ScoreType::BHis;
     else ThrowErr("未知指数类型");
 
+    if (args["s"].has_value() && !args["static"].has_value())
+        args["static"] = move(args["s"]);
+    if (args["c"].has_value() && !args["cut"].has_value())
+        args["cut"] = move(args["c"]);
     bool hasStatic = args["static"].has_value();
     bool hasCut = args["cut"].has_value();
-    const double STATIC = hasStatic ? getReal("static") : 0;
-    const double CUT = hasCut ? getReal("cut") : 0;
+    const double STATIC = getReal("static");
+    const double CUT = getReal("cut");
 
     AvLog("<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
     AvLog("Task: Calc\n");
