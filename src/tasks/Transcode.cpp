@@ -437,8 +437,13 @@ bool Task::_taskTranscode() {
         int last_frame_num = 0;
         uint64_t time_use = 0;
         int frame_gen = 0;
+        struct {
+            int64_t pts=0;
+            AVRational timebase={0,1};
+        } progress_inv_info;
         Interval progress_inv([&]{
             if (!pkt || !pkt->data) return;
+            const double CurrentTime = progress_inv_info.pts * av_q2d(progress_inv_info.timebase);
             auto& p  = progress[(progress_index++)%PROGRESS_SIZE];
             
             const auto now = nowTime();
@@ -452,7 +457,6 @@ bool Task::_taskTranscode() {
             frame_gen += p.frame_gen;
             last_frame_num = frame_num;
 
-            const double CurrentTime = pkt->pts * av_q2d(_stream->time_base);
             const string CurrentTimeStr = getTimeStr(CurrentTime);
             AvLog("Frame[%5d] : %s / %s", frame_num, CurrentTimeStr.c_str(), TotalTimeStr.c_str());
             if (CurrentTime > 0) {
@@ -469,6 +473,8 @@ bool Task::_taskTranscode() {
 
         while ((pkt = pkt_reader.NextPacket()) && !GlobalConfig.interrupted) {
             _stream = IN_STREAMS[pkt->stream_index];
+            progress_inv_info.pts = pkt->pts;
+            progress_inv_info.timebase = _stream->time_base;
             type = _stream->codecpar->codec_type;
             if (type == AVMEDIA_TYPE_VIDEO) {
                 vfr->addPacket(pkt);    // 解析输入的视频packet
