@@ -384,7 +384,8 @@ static void writeScoreToFile(const string& path, const Score& score, bool& cover
     delete[] data;
 }
 
-static Score CalcScore(InputVideo& vd, ScoreType type) {
+template <bool verbose>
+static Score CalcScore(InputVideo& vd, ScoreType type, vector<int64_t>* timestamps=nullptr) {
     unique_ptr<ScoreCalcer> calcer;
     switch (type) {
     case ScoreType::MSE: calcer = make_unique<MSECalcer>();
@@ -401,6 +402,10 @@ static Score CalcScore(InputVideo& vd, ScoreType type) {
     vector <double> scoreValues;
     scoreValues.reserve(max(vd.getInfo().num_frames, 2));
     if (!vfr.nextFrame(fr)) ThrowErr("无法读取视频帧");
+    if constexpr (verbose) {
+        timestamps->reserve(max(vd.getInfo().num_frames, 2));
+        timestamps->emplace_back(fr.fr->pts);
+    }
     Interval progress([&]{
         double pg = fr.fr->pts*av_q2d(vd.getVS()->time_base);
         pg /= vd.getVS()->duration*av_q2d(vd.getVS()->time_base);
@@ -412,6 +417,7 @@ static Score CalcScore(InputVideo& vd, ScoreType type) {
         scoreValues.push_back(calcer->init(fr));
         clocker.end(2);
         while (vfr.nextFrame(fr) && !GlobalConfig.interrupted) {
+            if constexpr (verbose) timestamps->emplace_back(fr.fr->pts);
             clocker.start(2);
             scoreValues.push_back(calcer->calcNext(fr));
             clocker.end(2);
@@ -424,6 +430,7 @@ static Score CalcScore(InputVideo& vd, ScoreType type) {
         scoreValues.push_back(calcer->init(fr_gray));
         clocker.end(2);
         while (vfr.nextFrame(fr) && !GlobalConfig.interrupted){
+            if constexpr (verbose) timestamps->emplace_back(fr.fr->pts);
             fr_gray2.swap(fr_gray);
             converter.convert(fr, fr_gray);
             clocker.start(2);
@@ -452,6 +459,7 @@ bool Task::_taskCalcScores(){
     bool hasCut = args["cut"].has_value();
     const double STATIC = getReal("static");
     const double CUT = getReal("cut");
+    bool verbose = args["verbose"].has_value() || args["v"].has_value();
 
     AvLog("<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
     AvLog("Task: Calc\n");
@@ -464,10 +472,29 @@ bool Task::_taskCalcScores(){
         inputs.pop_front();
         
         vd.print();
-        Score score = CalcScore(vd, type);
+        vector<int64_t> timestamps;
+        Score score = verbose ? CalcScore<true>(vd, type, &timestamps) : CalcScore<false>(vd, type);
         score.setFPS(av_q2d(vd.getInfo().fps));
         if (hasStatic) score.setStatic(STATIC);
         if (hasCut) score.setCut(CUT);
+        if (verbose) {
+            const auto timebase = vd.getVS()->time_base;
+            vector<int> static_fr;
+            auto proc = score.CalcProcess();
+            for (int i=0 ; i<proc.size() ; ++i) {
+                if (proc[i] == 0) continue;
+                if (proc[i] < 0) {
+                    static_fr.emplace_back(i);
+                    continue;
+                }
+                string time = getTimeStr(timestamps[i], timebase);
+                AvLog("转场帧[%5d](%s)\n", i, time.c_str());
+            }
+            for (int i: static_fr) {
+                string time = getTimeStr(timestamps[i], timebase);
+                AvLog("静帧[%5d](%s)\n", i, time.c_str());
+            }
+        }
         writeScoreToFile(vd.getPath()+".scob", score, coverAll);
     }
     return true;

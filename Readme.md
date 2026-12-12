@@ -84,10 +84,10 @@ HyVideo [全局选项] :任务[:参数[=值]...] 输入视频...
 ./HyVideo :calc:type=ssim input.mp4
 ```
 
-`type` 可选 `mse`（默认）、`ssim`、`bhis`。可用 `static` 和 `cut` 参数覆盖静帧/转场判断阈值，例如：
+`type` 可选 `mse`（默认）、`ssim`、`bhis`。`verbose`参数在计算完成后打印判断为转场和静帧的帧号与时间戳。可用 `static` 和 `cut` 参数覆盖静帧/转场判断阈值，例如：
 
 ```bash
-./HyVideo :calc:type=ssim:static=0.995:cut=-0.2 input.mp4
+./HyVideo :calc:type=ssim:verbose:static=0.995:cut=-0.2 input.mp4
 ```
 
 评分写入 `input.mp4.scob`。对于 RIFE 自动处理流程，先计算评分，再在插帧配置中设置 `"process": true`，随后使用相同输入视频进行转码。若评分文件不存在或无法读取，程序会记录提示并继续补帧，不应用评分过滤。
