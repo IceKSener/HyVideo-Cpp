@@ -602,7 +602,7 @@ public:
             }
             #pragma omp parallel for
             for (int i=h ; i<h_padded ; i++){
-                float* outptr = in_padded.channel(q);
+                float* outptr = in_padded.channel(q).row(i);
                 for (int j = 0; j < w_padded; j++)
                     *outptr++ = 0.f;
             }
