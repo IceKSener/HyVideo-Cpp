@@ -16,6 +16,7 @@ public:
     FrameConvert(FrameConvert&& fc) = default;
     ~FrameConvert();
     HvFrame& convert(const HvFrame& fr_in, HvFrame& fr_out);
+    static HvFrame& toRGBPF(const HvFrame& fr_in, HvFrame& fr_out);
 private:
     struct FrameFormat {
         int width;

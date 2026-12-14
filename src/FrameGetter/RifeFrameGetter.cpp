@@ -131,8 +131,7 @@ HvFrame RifeFrameGetter::_makeMiddelFrame(double timestep) {
         m0 = Mat(w, h, 3, f0.fr->buf[0]->data);
     } else {
         if (!rgb_valid[0]) {
-            if (f0_rgb.isEmpty()) f0_rgb.createRGBFP(w, h);
-            cvt->convert(f0, f0_rgb);
+            FrameConvert::toRGBPF(f0, f0_rgb);
             rgb_valid[0] = true;
         }
         m0 = Mat(w, h, 3, f0_rgb.fr->buf[0]->data);
@@ -141,8 +140,7 @@ HvFrame RifeFrameGetter::_makeMiddelFrame(double timestep) {
         m1 = Mat(w, h, 3, f1.fr->buf[0]->data);
     } else {
         if (!rgb_valid[1]) {
-            if (f1_rgb.isEmpty()) f1_rgb.createRGBFP(w, h);
-            cvt->convert(f1, f1_rgb);
+            FrameConvert::toRGBPF(f1, f1_rgb);
             rgb_valid[1] = true;
         }
         m1 = Mat(w, h, 3, f1_rgb.fr->buf[0]->data);
