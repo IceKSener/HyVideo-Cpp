@@ -5,6 +5,8 @@
 #include <conio.h>
 #else // WIN32
 #include <unistd.h>
+#include <sys/select.h>
+#include <cctype>
 #endif // WIN32
 
 #include "GlobalConfig.hpp"

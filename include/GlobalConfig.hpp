@@ -1,11 +1,6 @@
 #ifndef GLOBALCONFIG_HPP
 #define GLOBALCONFIG_HPP 1
 
-#include <thread>
-#include <omp.h>
-
-#include "utils/Assert.hpp"
-
 // 全局设置
 class _GlobalConfig{
 public:

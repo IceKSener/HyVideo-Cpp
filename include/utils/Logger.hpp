@@ -1,6 +1,8 @@
 #ifndef LOGGER_HPP
 #define LOGGER_HPP 1
 
+#include <cstdint>
+
 extern "C" {
     #include "libavutil/avutil.h"
 }

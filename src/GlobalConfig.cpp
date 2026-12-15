@@ -2,6 +2,9 @@
 
 #include <csignal>
 
+#include <omp.h>
+
+#include "utils/Assert.hpp"
 #include "utils/Logger.hpp"
 
 _GlobalConfig _GlobalConfig::instance;
@@ -23,7 +26,7 @@ _GlobalConfig& _GlobalConfig::setCpuNum(int cpu_num)  {
 }
 
 _GlobalConfig::_GlobalConfig() {
-    cpu_num = std::thread::hardware_concurrency();
+    cpu_num = omp_get_num_procs();
     omp_set_num_threads(cpu_num);
     signal(SIGINT, int_handler);
 }

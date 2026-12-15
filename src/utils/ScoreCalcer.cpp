@@ -343,4 +343,5 @@ unique_ptr<ScoreCalcer> ScoreCalcer::fromType(ScoreType type) {
     default:
         ThrowErr("不支持的指数类型");
     }
+    return nullptr;
 }
