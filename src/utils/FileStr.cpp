@@ -90,7 +90,7 @@ string getTimeStr(double time, bool simple) {
     return string(buf);
 }
 
-string getTimeStr(int64_t pts, AVRational timebase, bool simple) {
+string getTimeStr(int64_t pts, const AVRational& timebase, bool simple) {
     if (timebase.den == 0) return "<None>";
     double time = pts * timebase.num / (double) timebase.den;
     return getTimeStr(time, simple);

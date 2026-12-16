@@ -20,7 +20,7 @@ bool findConf(std::filesystem::path& out, const std::string& name,const std::fil
 // 根据double转时间字符串
 std::string getTimeStr(double time, bool simple=false);
 // 根据pts、timebase计算时间字符串
-std::string getTimeStr(int64_t pts, AVRational timebase, bool simple=false);
+std::string getTimeStr(int64_t pts, const AVRational& timebase, bool simple=false);
 #ifdef WIN32
 // 将本地编码字符串转为UTF-8字符串
 std::string LocaltoUTF8(const std::string& str);

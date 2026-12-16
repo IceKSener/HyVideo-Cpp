@@ -109,28 +109,33 @@ bool Task::_taskCalcScores(){
         InputVideo vd = move(inputs.front());
         inputs.pop_front();
         
-        vd.print();
+        if (verbose)
+            vd.print();
+        else
+            AvLog("File: %s\n", vd.getPath().c_str());
         vector<int64_t> timestamps;
         Score score = verbose ? CalcScore<true>(vd, type, &timestamps) : CalcScore<false>(vd, type);
         score.setFPS(av_q2d(vd.getInfo().fps));
         if (hasStatic) score.setStatic(STATIC);
         if (hasCut) score.setCut(CUT);
         if (verbose) {
-            const auto timebase = vd.getVS()->time_base;
-            vector<int> static_fr;
+            const auto& timebase = vd.getVS()->time_base;
             auto proc = score.CalcProcess();
+            vector<int> cut_index, static_index;
             for (int i=0 ; i<proc.size() ; ++i) {
                 if (proc[i] == 0) continue;
-                if (proc[i] < 0) {
-                    static_fr.emplace_back(i);
-                    continue;
-                }
-                string time = getTimeStr(timestamps[i], timebase);
-                AvLog("转场帧[%5d](%s)\n", i, time.c_str());
+                else if (proc[i]>0) cut_index.emplace_back(i);
+                else static_index.emplace_back(i);
             }
-            for (int i: static_fr) {
-                string time = getTimeStr(timestamps[i], timebase);
-                AvLog("静帧[%5d](%s)\n", i, time.c_str());
+            if (!cut_index.empty()) {
+                for (int i: cut_index)
+                    AvLog("转场帧[%5d](%s)\n", i, getTimeStr(timestamps[i], timebase).c_str());
+                AvLog("\n");
+            }
+            if (!static_index.empty()) {
+                for (int i: static_index)
+                    AvLog("静帧[%5d](%s)\n", i, getTimeStr(timestamps[i], timebase).c_str());
+                AvLog("\n");
             }
         }
         writeScoreToFile(vd.getPath()+".scob", score, coverAll);
