@@ -24,7 +24,7 @@ extern "C"{
 #include "utils/Assert.hpp"
 #include "utils/Logger.hpp"
 #include "utils/FileStr.hpp"
-#include "utils/Pause.hpp"
+#include "utils/Keyboard.hpp"
 #include "utils/Interval.hpp"
 
 using namespace std;
