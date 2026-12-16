@@ -28,11 +28,11 @@ void clearInputs() {
     while (_kbhit())
         _getch();
 }
-int read_key() {
+int readKey(bool clear) {
     int key = -1;
     if (_kbhit()) {
         key = _getch();
-        clearInputs();
+        if (clear) clearInputs();
     }
     return key;
 }
@@ -78,23 +78,42 @@ void clearInputs() {
     while ((n=read(STDIN_FILENO, buffer, sizeof(buffer))) > 0);
 }
 
-int read_key() {
+int readKey(bool clear) {
     enableNonBlockingInput();
     char ch;
     int n = read(STDIN_FILENO, &ch, 1);
-    clearInputs();
+    if (clear) clearInputs();
     return n==0 ? -1 : ch;
 }
 #endif
 
 bool isKeyPressed(char x) {
-    int key = read_key();
-    // 确保大小写适配
-    return key!=-1 && tolower((int)x)==tolower(key);
+    int target = tolower((int)x);
+    int key;
+    do {
+        key = readKey();
+        // 确保大小写适配
+        if (tolower(key) == target)
+            return true;
+    } while (key != -1);
+    return false;
+}
+
+constexpr double wait_gap = 0.2;
+
+int waitNextKey() {
+    int ch = readKey();
+    while (ch==-1 && !GlobalConfig.interrupted) {
+        HvSleep(wait_gap);
+        ch = readKey();
+    }
+    return ch;
 }
 
 void waitForKey(char key) {
-    while (!GlobalConfig.interrupted && tolower(read_key())!=tolower((int)key)) {
-        HvSleep(0.25);
+    int target = tolower((int)key);
+    while (!GlobalConfig.interrupted) {
+        if (tolower(waitNextKey()) == target)
+            break;
     }
 }

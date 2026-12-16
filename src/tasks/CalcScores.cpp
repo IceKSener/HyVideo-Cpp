@@ -10,20 +10,29 @@
 #include "FrameConvert.hpp"
 #include "utils/Clocker.hpp"
 #include "utils/ScoreCalcer.hpp"
+#include "utils/Keyboard.hpp"
 
 using namespace std;
-
-static void writeScoreToFile(const string& path, const Score& score, bool& coverAllow) {
-    if (filesystem::is_regular_file(path) && !coverAllow) {
-        AvLog("\"%s\"已存在，是否覆盖[y/a(全部覆盖)/n]:",path.c_str());
-        fflush(stdin);
-        switch(tolower(getchar())){
-            case 'a': coverAllow=true;
-            case 'y': break;
-            case 'n':
-            default: return;;
+static bool coverAll = false;
+static void writeScoreToFile(const string& path, const Score& score) {
+    if (filesystem::is_regular_file(path) && !coverAll) {
+        AvLog("\"%s\"已存在，是否覆盖?\n[y(本次覆盖) / a(全部覆盖) / n(本次取消)]", path.c_str());
+        clearInputs();
+        while (!GlobalConfig.interrupted) {
+            char ch = tolower(waitNextKey());
+            if (ch == 'a') {
+                coverAll = true;
+                break;
+            } else if(ch == 'y') {
+                break;
+            } else if(ch == 'n'){
+                return;
+            }
+            if (GlobalConfig.interrupted) return;
         }
+        AvLog("\n");
     }
+    AvLog("写入文件:%s\n", path.c_str());
     ofstream of(path, ios::binary);
     int datalen = score.Dump();
     char* data=new char[datalen];
@@ -83,7 +92,6 @@ static Score CalcScore(InputVideo& vd, ScoreType type, vector<int64_t>* timestam
 bool Task::_taskCalcScores(){
     string typeStr = tolower(getStr("type", "mse"));
     ScoreType type;
-    bool coverAll = false;
     if (typeStr=="mse") type = ScoreType::MSE;
     else if (typeStr=="ssim") type = ScoreType::SSIM;
     else if (typeStr=="bhis") type = ScoreType::BHis;
@@ -138,7 +146,7 @@ bool Task::_taskCalcScores(){
                 AvLog("\n");
             }
         }
-        writeScoreToFile(vd.getPath()+".scob", score, coverAll);
+        writeScoreToFile(vd.getPath()+".scob", score);
     }
     return true;
 }

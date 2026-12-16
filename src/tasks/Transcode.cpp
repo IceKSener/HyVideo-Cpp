@@ -509,6 +509,7 @@ bool Task::_taskTranscode() {
                 AvLog("当前进度：[%d / %d] (%s / %s)\n", frame_num, TotalOutputFramesNum
                     , getTimeStr(pkt->pts, _stream->time_base).c_str(), TotalTimeStr.c_str());
                 AvLog("\n<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
+                clearInputs();
                 waitForKey('C');
                 AvLog("<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n\n");
                 AvLog("暂停结束\n");
