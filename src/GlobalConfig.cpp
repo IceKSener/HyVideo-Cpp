@@ -12,6 +12,12 @@ _GlobalConfig& GlobalConfig = _GlobalConfig::getInstance();
 
 static void int_handler(int sig) {
     if (sig != SIGINT) return;
+    if (GlobalConfig.interrupted) {
+        AvLog("\n\n\n\n");
+        AvLog("<<<<<<<<<<<<<<<<<<<<用户强制退出>>>>>>>>>>>>>>>>>>>>\n");
+        AvLog("\n\n\n\n");
+        exit(1);
+    }
     AvLog("\n\n\n\n");
     AvLog("<<<<<<<<<<<<<<<<<<<<用户中断>>>>>>>>>>>>>>>>>>>>\n");
     AvLog("\n\n\n\n");
