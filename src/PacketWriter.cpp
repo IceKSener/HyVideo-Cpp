@@ -9,6 +9,7 @@ PacketWriter::PacketWriter(OutputVideo &vd) {
     AssertP(pkt_buf = av_packet_alloc());
     AssertP(pkt_ref = av_packet_alloc());
     if (!vd.isInit()) vd.initOutput();
+    AVStream *out_vstream = vd.getVS();
     auto& vd_info = vd.getInfo();
     fmt_ctx = vd.getFormatContext();
 
@@ -17,7 +18,8 @@ PacketWriter::PacketWriter(OutputVideo &vd) {
     ctx->width = vd_info.width;
     ctx->height = vd_info.height;
     ctx->pix_fmt = vd_info.pix_fmt;
-    ctx->time_base = {1, 1};
+    ctx->time_base = vd_info.vs_timebase.num > 0
+        ? vd_info.vs_timebase : AV_TIME_BASE_Q;
     ctx->framerate = vd_info.fps;
     ctx->thread_count = GlobalConfig.cpu_num;
     ctx->colorspace = vd_info.color_space;
@@ -27,9 +29,10 @@ PacketWriter::PacketWriter(OutputVideo &vd) {
         ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     Assert(avcodec_open2(ctx, vd_info.codec, &vd.getOption()));
     // 将正确的数据写回视频流编码信息中
-    Assert(avcodec_parameters_from_context(vd.getVS()->codecpar, ctx));
-    if (!vd.isOpen()) vd.openOutput();
-    ctx->time_base = out_timebase = vd.getVSTimebase();
+    Assert(avcodec_parameters_from_context(out_vstream->codecpar, ctx));
+    vd.openOutput();
+    out_timebase = vd_info.vs_timebase;
+    out_vstream_index = out_vstream->index;
 }
 
 PacketWriter& PacketWriter::setMapping(const unordered_map<int,int> mapping) {
@@ -42,6 +45,7 @@ PacketWriter::PacketWriter(PacketWriter &&pw)
     : fr_ref(move(pw.fr_ref))
     , fmt_ctx(pw.fmt_ctx)
     , out_timebase(pw.out_timebase)
+    , out_vstream_index(pw.out_vstream_index)
 {
     stream_mapping=pw.stream_mapping; pw.stream_mapping=nullptr;
     pkt_buf=pw.pkt_buf; pw.pkt_buf=nullptr;
@@ -66,18 +70,25 @@ PacketWriter& PacketWriter::sendPacket(AVPacket *pkt, const AVRational* in_timeb
     return *this;
 }
 
+PacketWriter& PacketWriter::sendVSPacket(AVPacket *pkt) {
+    pkt->stream_index = out_vstream_index;
+    av_packet_rescale_ts(pkt, ctx->time_base, out_timebase);
+    Assert(av_interleaved_write_frame(fmt_ctx, pkt));
+    return *this;
+}
+
 PacketWriter& PacketWriter::sendVideoFrame(const HvFrame& fr) {
     // 将帧的时间基转为输出视频流的时间基
     fr_ref = fr;
-    fr_ref.fr->pts = av_rescale_q(fr.fr->pts, fr.fr->time_base, out_timebase);
-    fr_ref.fr->time_base = out_timebase;
+    fr_ref.fr->pts = av_rescale_q(fr.fr->pts, fr.fr->time_base, ctx->time_base);
+    fr_ref.fr->time_base = ctx->time_base;
     Assert(avcodec_send_frame(ctx, fr_ref.fr));
 
     int ret;
     while (true) {
         switch (ret = avcodec_receive_packet(ctx, pkt_buf)) {
             case 0:
-                sendPacket(pkt_buf);
+                sendVSPacket(pkt_buf);
                 break;
             case AVERROR(EAGAIN):
                 return *this;
@@ -99,7 +110,7 @@ void PacketWriter::writeEnd() {
     while (true) {
         switch (ret = avcodec_receive_packet(ctx, pkt_buf)){
             case 0:
-                sendPacket(pkt_buf);
+                sendVSPacket(pkt_buf);
                 break;
             case AVERROR_EOF:
                 Assert(av_write_trailer(fmt_ctx));

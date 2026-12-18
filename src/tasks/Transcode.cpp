@@ -264,6 +264,8 @@ bool Task::_taskTranscode() {
         ++input_index;
         vd_in.print();
 
+        vd_in.openInput();
+        const AVStream *in_vstream = vd_in.getVS();
         auto& info = vd_in.getInfo();
         int outw=info.width, outh=info.height;
         AVRational outfps = info.fps;
@@ -299,12 +301,13 @@ bool Task::_taskTranscode() {
                 AvLog("未知超分辨率引擎[%s]，已跳过超分辨率", cfg.engine.c_str());
             }
         }
+        AVRational fpsx = {1, 1};
         if (process_cfg.interpolation) {
             auto& cfg = process_cfg.interpolation.value();
             if (cfg.engine == "rife") {
                 auto rifeGetter = make_shared<RifeFrameGetter>(frameReader, *(RifeFrameGetter::Args*)cfg.args);
                 // 计算插帧倍率和最终帧率，原帧率四舍五入（23.976 -> 24）
-                AVRational fpsx = av_div_q(
+                fpsx = av_div_q(
                     av_d2q(cfg.target_fps, 1000000)
                     , {(int)round(av_q2d(info.fps)),1}
                 );
@@ -315,8 +318,9 @@ bool Task::_taskTranscode() {
                     string scob_path=vd_in.getPath()+".scob";
                     try{
                         Score s = Score::LoadScob(scob_path);
-                        rifeGetter->setProcess(true, &s);
+                        rifeGetter->setProcess(&s);
                     }catch(...){
+                        rifeGetter->setProcess();
                         AvLog("文件%s打开失败，跳过帧处理\n",scob_path.c_str());
                     }
                 }
@@ -353,9 +357,10 @@ bool Task::_taskTranscode() {
                 .setEncoder(searchEncoder(target.coder))
                 .setPixelFormat((AVPixelFormat)AssertI(av_get_pix_fmt(target.pix_fmt.c_str())))
                 .setFPS(outfps)
-                .setVSTimebase(vd_in.getVS()->time_base)
+                // 插帧输出使用转换后的时间基。
+                .setVSTimebase(av_mul_q(in_vstream->time_base, av_inv_q(fpsx)))
                 .setOption("crf", target.crf)
-                .copyVStreamColorSpace(vd_in.getVS());
+                .copyVStreamColorSpace(in_vstream);
             if (target.faststart) vd_out.setOption("movflags", "faststart");
             // 计算输出宽高
             {
@@ -395,7 +400,7 @@ bool Task::_taskTranscode() {
                 mapping[a_stream->index] = new_audio->index;
             }
             if (!vd_out.isInit()) vd_out.initOutput();
-            mapping[vd_in.getVS()->index] = vd_out.getVS()->index;
+            mapping[in_vstream->index] = vd_out.getVS()->index;
             // 创建PacketWriter
             writers.emplace_back(vd_out)
                 .setMapping(mapping);
@@ -414,7 +419,7 @@ bool Task::_taskTranscode() {
         AVMediaType type;
 
         // 定时打印进度
-        const double TotalTime = vd_in.getVS()->duration * av_q2d(vd_in.getVS()->time_base);
+        const double TotalTime = in_vstream->duration * av_q2d(in_vstream->time_base);
         const string TotalTimeStr = getTimeStr(TotalTime);
         const int64_t& IN_BYTES = vd_in.getFormatContext()->pb->bytes_read;
         #ifdef DEBUG

@@ -14,18 +14,6 @@ extern "C"{
 using namespace std;
 using Mat = ncnn::Mat;
 
-static AVFrame* rescaleFrame(AVFrame* fr, const AVRational& timebase, double pts) {
-    if (timebase.den < 500) {
-        // 解决时间戳精度不足的错误
-        fr->time_base = AV_TIME_BASE_Q;
-        fr->pts = pts*AV_TIME_BASE*av_q2d(timebase)+0.5;
-    } else {
-        fr->time_base = timebase;
-        fr->pts = pts + 0.5;
-    }
-    return fr;
-}
-
 RifeFrameGetter::RifeFrameGetter(const shared_ptr<IFreamGetter>& getter, const Args& args)
     : getter(getter)
 {
@@ -42,17 +30,16 @@ RifeFrameGetter::RifeFrameGetter(RifeFrameGetter &&rfg)
     : info(move(rfg.info))
     , status(move(rfg.status))
     , getter(move(rfg.getter))
-    , cvt(rfg.cvt)
 {
-    rfg.cvt = nullptr;
+    ;
 }
 
 RifeFrameGetter::~RifeFrameGetter() {
-    if (cvt) delete cvt;
+    ;
 }
 
-RifeFrameGetter& RifeFrameGetter::setProcess(bool process, const Score *score) {
-    if (process && score!=nullptr) {
+RifeFrameGetter& RifeFrameGetter::setProcess(const Score *score) {
+    if (score != nullptr) {
         info.process.emplace(score->CalcProcess());
         info._NextFrame = &RifeFrameGetter::_nextFrameProcess;
     } else {
@@ -74,7 +61,6 @@ bool RifeFrameGetter::nextFrame(HvFrame& fr) {
         status.f0_pts = f0.fr->pts;
     }
     if(!status.rife) _initRIFE();
-    if(!cvt) _initConverter(f0.fr->width, f0.fr->height);
     return (this->*info._NextFrame)(fr);
 }
 
@@ -114,9 +100,14 @@ void RifeFrameGetter::_initRIFE(){
     _rifes[key] = status.rife;
 }
 
-void RifeFrameGetter::_initConverter(int width, int height){
-    if (cvt) return;
-    cvt = new FrameConvert(width, height, AV_PIX_FMT_GBRPF32LE);
+AVFrame* RifeFrameGetter::rescaleFrame(AVFrame* fr, double timestep) {
+    const AVRational out_timebase = av_mul_q(status.f1.fr->time_base, av_inv_q(info.fpsx));
+    const double fpsx_d = av_q2d(info.fpsx);
+    double p0 = status.f0_pts * fpsx_d;
+    double p1 = status.f1_pts * fpsx_d;
+    fr->time_base = out_timebase;
+    fr->pts = 0.5+p0+(p1-p0)*timestep;
+    return fr;
 }
 
 HvFrame RifeFrameGetter::_makeMiddelFrame(double timestep) {
@@ -151,7 +142,7 @@ HvFrame RifeFrameGetter::_makeMiddelFrame(double timestep) {
     status.rife->process_buf(m0, m1, timestep, mo);
     
     av_frame_copy_props(fr_out.fr, f1.fr);
-    rescaleFrame(fr_out.fr, f1.fr->time_base, f0_pts+(f1_pts-f0_pts)*timestep);
+    rescaleFrame(fr_out.fr, timestep);
     ++fr_index;
     return fr_out;
 }
@@ -242,7 +233,7 @@ bool RifeFrameGetter::_nextFrameProcess(HvFrame& fr){
     if (prcs > 0) {
         AvLog("转场帧[%5d](%s)\n", f1_index, getTimeStr(f1_pts, f1.fr->time_base).c_str());
         fr = f0;
-        rescaleFrame(fr.fr, f1.fr->time_base, f0_pts+(f1_pts-f0_pts)*timestep);
+        rescaleFrame(fr.fr, timestep);
         ++fr_index;
         return true;
     }

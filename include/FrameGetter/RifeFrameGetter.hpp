@@ -26,7 +26,7 @@ public:
     RifeFrameGetter(RifeFrameGetter&& rfg);
     ~RifeFrameGetter();
     RifeFrameGetter& setFPSX(AVRational fpsx){ info.fpsx=fpsx; return *this; }
-    RifeFrameGetter& setProcess(bool process, const Score *score=nullptr);
+    RifeFrameGetter& setProcess(const Score *score=nullptr);
     bool nextFrame(HvFrame& fr) override;
     bool isEnd() override{ return status.is_end; }
 private:
@@ -53,12 +53,10 @@ private:
         bool rgb_valid[2] = {false, false}; // 记录fn_rgb中的帧是否可用
     } status; // 保存输出状态
     std::shared_ptr<IFreamGetter> getter;
-    FrameConvert *cvt = nullptr;
 
     // 获取/创建RIFE模型实例
     void _initRIFE();
-    // 创建帧转换器并设置宽和高
-    void _initConverter(int width, int height);
+    AVFrame* rescaleFrame(AVFrame* fr, double timestep); // 调整中间帧pts
     HvFrame _makeMiddelFrame(double timestep);    // 获取f0和f1的中间帧
     bool _nextFrameProcess(HvFrame& fr);    // 经过帧处理的补帧
     bool _nextFrameNoProcess(HvFrame& fr);  // 直接补帧

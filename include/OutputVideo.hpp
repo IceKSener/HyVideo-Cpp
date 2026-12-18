@@ -63,7 +63,6 @@ public:
     AVStream* getVS(){ return v_stream; }
     std::vector<AVStream*>& getASs(){ return a_streams; }
     AVDictionary*& getOption(){ return opt; }
-    AVRational getVSTimebase(){ return v_stream ? v_stream->time_base : av_make_q(0, 1); }
 };
 
 #endif //OUTPUTVIDEO_HPP

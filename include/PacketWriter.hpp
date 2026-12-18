@@ -26,6 +26,8 @@ public:
     //写入文件结尾，并将缓存内容写入清空
     void writeEnd();
 private:
+    // 内部写入视频流数据的方法，不进行映射
+    PacketWriter& sendVSPacket(AVPacket *pkt);
     std::unordered_map<int,int> *stream_mapping = nullptr;
     AVPacket *pkt_buf = nullptr, *pkt_ref=nullptr;
     HvFrame fr_ref;
@@ -33,6 +35,7 @@ private:
     AVCodecContext *ctx = nullptr;
     AVRational out_timebase;
     bool is_end = false;
+    int out_vstream_index = 0;
 };
 
 #endif // PACKETWRITER_HPP
