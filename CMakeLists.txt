@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
 project(HyVideo VERSION 0.1.0 LANGUAGES C CXX)
 
+if (POLICY CMP0207)
+    cmake_policy(SET CMP0207 NEW)
+endif()
+
 # set(CMAKE_VERBOSE_MAKEFILE ON)
 
 SET (project_dir ${CMAKE_CURRENT_LIST_DIR})

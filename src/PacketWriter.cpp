@@ -27,6 +27,8 @@ PacketWriter::PacketWriter(OutputVideo &vd) {
     ctx->color_trc = vd_info.color_trc;
     if (fmt_ctx->oformat->flags & AVFMT_GLOBALHEADER)
         ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+    if (!GlobalConfig.verbose)
+        ctx->log_level_offset = AV_LOG_WARNING-av_log_get_level();
     Assert(avcodec_open2(ctx, vd_info.codec, &vd.getOption()));
     // 将正确的数据写回视频流编码信息中
     Assert(avcodec_parameters_from_context(out_vstream->codecpar, ctx));

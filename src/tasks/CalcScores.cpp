@@ -105,7 +105,6 @@ bool Task::_taskCalcScores(){
     bool hasCut = args["cut"].has_value();
     const double STATIC = getReal("static");
     const double CUT = getReal("cut");
-    bool verbose = args["verbose"].has_value() || args["v"].has_value();
 
     AvLog("<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
     AvLog("Task: Calc\n");
@@ -117,16 +116,16 @@ bool Task::_taskCalcScores(){
         InputVideo vd = move(inputs.front());
         inputs.pop_front();
         
-        if (verbose)
+        if (GlobalConfig.verbose)
             vd.print();
         else
             AvLog("File: %s\n", vd.getPath().c_str());
         vector<int64_t> timestamps;
-        Score score = verbose ? CalcScore<true>(vd, type, &timestamps) : CalcScore<false>(vd, type);
+        Score score = GlobalConfig.verbose ? CalcScore<true>(vd, type, &timestamps) : CalcScore<false>(vd, type);
         score.setFPS(av_q2d(vd.getInfo().fps));
         if (hasStatic) score.setStatic(STATIC);
         if (hasCut) score.setCut(CUT);
-        if (verbose) {
+        if (GlobalConfig.verbose) {
             const auto& timebase = vd.getVS()->time_base;
             auto proc = score.CalcProcess();
             vector<int> cut_index, static_index;

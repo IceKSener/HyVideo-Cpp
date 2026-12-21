@@ -1,9 +1,9 @@
 #ifndef TASK_HPP
 #define TASK_HPP 1
 
+#include <unordered_map>
 #include <deque>
 #include <optional>
-#include <map>
 
 #include "InputVideo.hpp"
 
@@ -12,21 +12,20 @@ enum TaskType{
     TRANSCODE,      //视频转码
 };
 
-typedef std::map<std::string,std::optional<std::string>> TaskArgs;
+typedef std::unordered_map<std::string,std::optional<std::string>> TaskArgs;
 
 class Task{
 public:
-    Task(TaskType type, TaskArgs& args):type(type),args(args){ }
+    Task(TaskType type, TaskArgs&& args):type(type),args(args){ }
     Task(Task&&) = default;
     InputVideo& addInput(std::string path);
     // 开始执行任务
     bool Run();
 
-    std::deque<InputVideo>& getInputs(){ return inputs; }
-private:
     TaskType type;
     std::deque<InputVideo> inputs;
     TaskArgs args;
+private:
 
     // 以字符串类型读取参数
     std::string getStr(const std::string key, const std::string& def="");

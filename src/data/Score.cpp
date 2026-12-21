@@ -14,7 +14,7 @@ using namespace std;
 #define BHIS_STATIC_DEF 0.0025
 #define BHIS_CUT_DEF 0.35
 
-Score Score::LoadScob(std::string path) {
+Score Score::LoadScob(const string& path) {
     /**
      * 结构：
      * [4B:MAGIC]

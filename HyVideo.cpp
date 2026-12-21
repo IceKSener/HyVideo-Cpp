@@ -56,7 +56,7 @@ Task analyzeTask(const string& str) {
         else
             args[tolower(arg)] = "on";
     }
-    return Task(tasktype, args);
+    return Task(tasktype, move(args));
 }
 
 static void test(){
@@ -87,6 +87,8 @@ int main(int argc, char *argv[]) {
                     GlobalConfig.setCpuNum(atoi(ap.nextArg(true)));
                 } else if (s_arg=="-n" || s_arg=="--no-strict") {
                     GlobalConfig.exit_on_error = false;
+                } else if (s_arg=="-v" || s_arg=="--verbose") {
+                    GlobalConfig.verbose = true;
                 }
             } else {
                 if (tasks.empty()) ThrowErr("请先指定任务Task");
@@ -99,13 +101,19 @@ int main(int argc, char *argv[]) {
         return -1;
     }
 
-    while (!tasks.empty()) {
+    bool verbose_default = GlobalConfig.verbose;
+    while (!GlobalConfig.interrupted && !tasks.empty()) {
         Task task = move(tasks.front());
         tasks.pop_front();
 
-        if (GlobalConfig.interrupted) break;
         try {
-            task.Run();
+            if (task.args["v"]=="on" || task.args["verbose"]=="on") {
+                GlobalConfig.verbose = true;
+                task.Run();
+                GlobalConfig.verbose = verbose_default;
+            } else {
+                task.Run();
+            }
         } catch(string errMsg) {
             av_log(NULL, AV_LOG_ERROR, "%s\n", errMsg.c_str());
             if (GlobalConfig.exit_on_error) return -1;

@@ -8,6 +8,7 @@ public:
     int buf_sz = 4;
     bool exit_on_error = true;
     bool interrupted = false;
+    bool verbose = false;
     _GlobalConfig& setCpuNum(int cpu_num);
     static _GlobalConfig instance;
     static _GlobalConfig& getInstance(){ return instance; }

@@ -24,7 +24,7 @@ public:
     std::optional<double> Static,Cut;
     Score(const std::vector<double>& scores, ScoreType type=MSE): scores(scores), type(type) {}
     // 从二进制文件读取数据
-    static Score LoadScob(std::string path);
+    static Score LoadScob(const std::string& path);
     Score& setFPS(double fps){ this->fps=fps;return *this; }
     Score& setStatic(double value){ Static=value;return *this; }
     Score& setCut(double value){ Cut=value;return *this; }
