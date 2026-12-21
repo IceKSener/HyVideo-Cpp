@@ -5,7 +5,7 @@
 #include <sstream>
 #include <iomanip>
 
-namespace HvClocker {
+namespace hv::clocker {
 
 string Clocker::format_system_time(const system_clock::time_point &tp) {
     time_t s = system_clock::to_time_t(tp);
@@ -48,5 +48,5 @@ Clocker::~Clocker() {
     #endif // _WIN32
 }
 
-} // namespace HvClocker
+} // namespace hv::clocker
 #endif // ENABLE_CLOCKER

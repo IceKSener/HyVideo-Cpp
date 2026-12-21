@@ -5,7 +5,7 @@
 #include <chrono>
 #include <string>
 
-namespace HvClocker{
+namespace hv::clocker{
 #ifdef _WIN32
 #include <windows.h>
 #include <psapi.h>
@@ -55,8 +55,8 @@ private:
     #endif // _WIN32
 };
 
-} // namespace HvClocker
-inline HvClocker::Clocker clocker;
+} // namespace hv::clocker
+inline hv::clocker::Clocker clocker;
 
 #else // ENABLE_CLOCKER
 
