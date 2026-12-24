@@ -15,7 +15,7 @@ private:
     struct _info{
         int width=0, height=0;
         AVRational fps={0,1}, sar={1,1};
-        int num_frames=0;    //不一定准确
+        int64_t num_frames = 0;    //不一定准确
         AVPixelFormat pix_fmt;
         const AVCodec *codec = nullptr;
     } info;
@@ -24,7 +24,7 @@ private:
     const AVStream* v_stream = nullptr;
     std::vector<const AVStream*> a_streams;
 public:
-    InputVideo(std::string path): path(path) {}
+    InputVideo(const std::string& path): path(path) {}
     InputVideo(InputVideo&& v);
     ~InputVideo();
 
@@ -37,6 +37,7 @@ public:
     AVFormatContext* getFormatContext(){ return fmt_ctx; }
     const AVStream* getVS() const{ return v_stream; }
     const std::vector<const AVStream*>& getASs() const{ return a_streams; }
+    InputVideo& updateFrameNum(int64_t fr_num) { info.num_frames=fr_num; return *this; }
 };
 
 #endif //INPUTVIDEO_HPP

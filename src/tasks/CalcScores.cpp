@@ -41,30 +41,20 @@ static void writeScoreToFile(const string& path, const Score& score) {
     delete[] data;
 }
 
-template <bool verbose>
-static Score CalcScore(InputVideo& vd, ScoreType type, vector<int64_t>* timestamps=nullptr) {
+static Score CalcScore(VideoFrameReader& vfr, ScoreType type) {
     unique_ptr<ScoreCalcer> calcer = ScoreCalcer::fromType(type);
-    VideoFrameReader vfr(vd);
     HvFrame fr;
     vector <double> scoreValues;
-    scoreValues.reserve(max(vd.getInfo().num_frames, 2));
     if (!vfr.nextFrame(fr)) ThrowErr("无法读取视频帧");
-    if constexpr (verbose) {
-        timestamps->reserve(max(vd.getInfo().num_frames, 2));
-        timestamps->emplace_back(fr.fr->pts);
-    }
-    Interval progress([&]{
-        double pg = fr.fr->pts*av_q2d(vd.getVS()->time_base);
-        pg /= vd.getVS()->duration*av_q2d(vd.getVS()->time_base);
+    Interval progress([&] {
         auto& t = Score::typestr.at(type);
-        AvLog("[%4.1lf%%](%s) 已计算%5" PRIu64 "帧\n", max(0.,pg)*100, t.c_str(), scoreValues.size());
+        AvLog("(%s) 已计算%5" PRIu64 "帧\n", t.c_str(), scoreValues.size());
     } ,chrono::milliseconds(2000));
     if (isDirectFormat(fr.fr->format, fr.fr->color_range)) {
         clocker.start(2);
         scoreValues.push_back(calcer->init(fr));
         clocker.end(2);
         while (vfr.nextFrame(fr) && !GlobalConfig.interrupted) {
-            if constexpr (verbose) timestamps->emplace_back(fr.fr->pts);
             clocker.start(2);
             scoreValues.push_back(calcer->calcNext(fr));
             clocker.end(2);
@@ -76,8 +66,7 @@ static Score CalcScore(InputVideo& vd, ScoreType type, vector<int64_t>* timestam
         clocker.start(2);
         scoreValues.push_back(calcer->init(fr_gray));
         clocker.end(2);
-        while (vfr.nextFrame(fr) && !GlobalConfig.interrupted){
-            if constexpr (verbose) timestamps->emplace_back(fr.fr->pts);
+        while (vfr.nextFrame(fr) && !GlobalConfig.interrupted) {
             fr_gray2.swap(fr_gray);
             converter.convert(fr, fr_gray);
             clocker.start(2);
@@ -114,19 +103,20 @@ bool Task::_taskCalcScores(){
 
     while (!inputs.empty() && !GlobalConfig.interrupted) {
         InputVideo vd = move(inputs.front());
+        VideoFrameReader vfr(vd);
         inputs.pop_front();
         
         if (GlobalConfig.verbose)
             vd.print();
         else
             AvLog("File: %s\n", vd.getPath().c_str());
-        vector<int64_t> timestamps;
-        Score score = GlobalConfig.verbose ? CalcScore<true>(vd, type, &timestamps) : CalcScore<false>(vd, type);
+        Score score = CalcScore(vfr, type);
         score.setFPS(av_q2d(vd.getInfo().fps));
         if (hasStatic) score.setStatic(STATIC);
         if (hasCut) score.setCut(CUT);
         if (GlobalConfig.verbose) {
             const auto& timebase = vd.getVS()->time_base;
+            const auto& timestamps = vfr.getPtsTable();
             auto proc = score.CalcProcess();
             vector<int> cut_index, static_index;
             for (int i=0 ; i<proc.size() ; ++i) {

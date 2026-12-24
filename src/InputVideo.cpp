@@ -38,7 +38,7 @@ void InputVideo::openInput() {
             info.num_frames = v_stream->nb_frames;
             info.sar=v_stream->sample_aspect_ratio;
             if (info.sar.num<=0) info.sar = {1,1};// TODO 可能bug？
-            if (!info.num_frames) info.num_frames = v_stream->duration*av_q2d(info.fps)*av_q2d(v_stream->time_base);
+            if (!info.num_frames) info.num_frames = max<int>(0, v_stream->duration*av_q2d(info.fps)*av_q2d(v_stream->time_base));
         } else if (stream->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
             a_streams.push_back(stream);
         }

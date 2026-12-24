@@ -36,3 +36,8 @@ AVPacket* PacketReader::NextVideoPacket(AVPacket *pkt) {
     }
     return nullptr;
 }
+
+bool PacketReader::seekTime(int64_t pts, int stream_index) {
+    Assert(avformat_seek_file(fmt_ctx, stream_index, 0, pts, pts, AVSEEK_FLAG_BACKWARD));
+    return true;
+}

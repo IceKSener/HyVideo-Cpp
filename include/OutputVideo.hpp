@@ -31,7 +31,7 @@ private:
     std::vector<AVStream*> a_streams;
     AVDictionary *opt = nullptr;
 public:
-    OutputVideo(std::string path): path(path) {}
+    OutputVideo(const std::string& path): path(path) {}
     OutputVideo(OutputVideo&& vd);
     ~OutputVideo();
 
