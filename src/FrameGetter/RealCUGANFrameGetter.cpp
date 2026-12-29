@@ -17,6 +17,7 @@ RealCUGANFrameGetter::RealCUGANFrameGetter(const shared_ptr<IFreamGetter> &gette
     info.scale = args.scale;
     info.syncgap = args.syncgap;
     info.tilesize = args.tilesize;
+    info.tta = args.tta;
 }
 
 RealCUGANFrameGetter::RealCUGANFrameGetter(RealCUGANFrameGetter &&rfg)
@@ -47,17 +48,16 @@ bool RealCUGANFrameGetter::nextFrame(HvFrame& fr) {
     if(!status.realcugan) _initRealCUGAN();
 
     Mat mi; // mi仅用于存储图片宽高和数据地址
-    if (fr_in.fr->format==AV_PIX_FMT_RGB24 && w*3==fr_in.fr->linesize[0]) {
-        mi = Mat(w, h, fr_in.fr->data[0], (size_t)3, 3);
+    if (fr_in.isRGBFP) {
+        mi = Mat(w, h, 3, fr_in.fr->buf[0]->data);
     } else {
-        if (!cvt) _initConverter(w, h);
-        fr_rgb.createBuffer(w, h, AV_PIX_FMT_RGB24, 1);
-        cvt->convert(fr_in, fr_rgb);
-        mi = Mat(w, h, fr_rgb.fr->data[0], (size_t)3, 3);
+        fr_rgb.createRGBFP(w, h);
+        FrameConvert::toRGBPF(fr_in, fr_rgb);
+        mi = Mat(w, h, 3, fr_rgb.fr->buf[0]->data);
     }
 
-    fr.createBuffer(w*scale, h*scale, AV_PIX_FMT_RGB24, 1);
-    Mat mo(w*scale, h*scale, fr.fr->data[0], (size_t)3, 3);
+    fr.createRGBFP(w*scale, h*scale);
+    Mat mo(w*scale, h*scale, 3, fr.fr->buf[0]->data);
     status.realcugan->process(mi, mo);
     av_frame_copy_props(fr.fr, fr_in.fr);
 
@@ -69,8 +69,7 @@ void RealCUGANFrameGetter::_initRealCUGAN() {
     auto& cugan = status.realcugan;
     const int scale = info.scale;
 
-    // TODO 分析输入模型的参数(TTA等)
-    bool tta_mode = false;
+    bool tta_mode = info.tta;
         
     stringstream _model_name, _key;
     _model_name << info.model << "/up" << scale << "x-";
@@ -87,7 +86,7 @@ void RealCUGANFrameGetter::_initRealCUGAN() {
     if (cugan = _realcugans[key])
         return;
     
-    cugan = new RealCUGAN(info.use_gpu?info.gpu_index:-1, tta_mode, info.use_gpu?1:GlobalConfig.cpu_num);
+    cugan = new RealCUGAN(info.use_gpu?info.gpu_index:-1, tta_mode, info.use_gpu?1:GlobalConfig.cpu_num, false);
     
     string full_root = "./models/RealCUGAN/" + model_root;
 #ifdef _WIN32
@@ -125,8 +124,8 @@ void RealCUGANFrameGetter::_initRealCUGAN() {
         cugan->tilesize = 400;
     }
     if (scale == 2) cugan->prepadding=18;
-    else if (scale == 3) cugan->prepadding=18;
-    else if (scale == 4) cugan->prepadding=18;
+    else if (scale == 3) cugan->prepadding=14;
+    else if (scale == 4) cugan->prepadding=19;
     else cugan->prepadding=0;
     
     cugan->syncgap = info.syncgap;

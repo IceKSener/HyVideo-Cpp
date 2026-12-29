@@ -59,20 +59,14 @@ void main()
     else
     {
         v = float(bottom_blob_data[gz * p.cstep + gy * p.w + gx]);
-
-        const float denorm_val = 255.f;
-
-        v = v * denorm_val;
     }
 
-    const float clip_eps = 0.5f;
-
-    v = v + clip_eps;
-
 #if NCNN_int8_storage
+    const float denorm_val = 255.f;
+    const float clip_eps = 0.5f;
     int v_offset = gy * p.outw + gx + p.offset_x;
 
-    uint v32 = clamp(uint(floor(v)), 0, 255);
+    uint v32 = clamp(uint(floor(gz==3 ? v+clip_eps : v*denorm_val+clip_eps)), 0, 255);
 
     if (bgr == 1 && gz != 3)
         top_blob_data[v_offset * p.channels + 2 - gz] = uint8_t(v32);
@@ -81,6 +75,6 @@ void main()
 #else
     int v_offset = gz * p.outcstep + gy * p.outw + gx + p.offset_x;
 
-    top_blob_data[v_offset] = v;
+    top_blob_data[v_offset] = gz==3 ? clamp(v, 0.f, 255.f) : v;
 #endif
 }

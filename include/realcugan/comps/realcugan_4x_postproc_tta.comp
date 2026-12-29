@@ -109,20 +109,22 @@ void main()
         float v6 = float(bottom_blob6_data[gzi + (p.w - 1 - gx) * p.h + (p.h - 1 - gy)]);
         float v7 = float(bottom_blob7_data[gzi + (p.w - 1 - gx) * p.h + gy]);
 
-        const float norm_val = 1 / 255.f;
+#if NCNN_int8_storage
+        const float avg_and_denorm = (1.f/8)*255.f;
 
-        v = v * norm_val;
+        v += (v0 + v1 + v2 + v3 + v4 + v5 + v6 + v7) * avg_and_denorm;
+#else
+        const float avg = 1.f/8;
 
-        v += (v0 + v1 + v2 + v3 + v4 + v5 + v6 + v7) * 0.125f;
-
-        const float denorm_val = 255.f;
-
-        v = v * denorm_val;
+        v +=(v0 + v1 + v2 + v3 + v4 + v5 + v6 + v7) * avg;
+#endif
     }
 
+#if NCNN_int8_storage
     const float clip_eps = 0.5f;
 
     v = v + clip_eps;
+#endif
 
 #if NCNN_int8_storage
     int v_offset = gy * p.outw + gx + p.offset_x;

@@ -181,6 +181,7 @@ static _process ReadProcess(const string& conf_str){
                         args->noise = json_v.value("noise", -1);
                         args->syncgap = json_v.value("syncgap", 3);
                         args->tilesize = json_v.value("tilesize", 0);
+                        args->tta = json_v.value("tta", false);
                         if (args->use_gpu) args->gpu_index = json_v.value("gpu_index", 0);
                         pro_v.args = args;
                     } else if (pro_v.engine == "real-esrgan") {

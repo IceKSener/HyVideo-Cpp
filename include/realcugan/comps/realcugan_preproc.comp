@@ -88,8 +88,12 @@ void main()
     }
     else
     {
+#if NCNN_int8_storage
         const float norm_val = 1 / 255.f;
 
         top_blob_data[gz * p.outcstep + gy * p.outw + gx] = sfp(v * norm_val);
+#else
+        top_blob_data[gz * p.outcstep + gy * p.outw + gx] = sfp(v);
+#endif
     }
 }

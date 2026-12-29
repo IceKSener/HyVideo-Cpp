@@ -95,9 +95,11 @@ void main()
     }
     else
     {
+#if NCNN_int8_storage
         const float norm_val = 1 / 255.f;
 
         v = v * norm_val;
+#endif
 
         int gzi = gz * p.outcstep;
 

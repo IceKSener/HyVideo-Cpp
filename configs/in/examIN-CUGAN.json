@@ -5,6 +5,7 @@
         "use_gpu": true,
         "engine" : "real-cugan",
         "model" : "models-nose",
+        "tta": false,
         "scale" : 2,
         "noise" : 0
     }

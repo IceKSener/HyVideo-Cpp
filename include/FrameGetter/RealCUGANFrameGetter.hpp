@@ -19,6 +19,7 @@ public:
         int scale = 2;
         int syncgap = 3;
         int tilesize = 0;
+        bool tta = false;
     };
 
     RealCUGANFrameGetter(const std::shared_ptr<IFreamGetter>& getter, const Args& args);
@@ -38,6 +39,7 @@ private:
         int scale;
         int syncgap;
         int tilesize;
+        bool tta;
     } info; // 保存当前配置
     struct _status {
         RealCUGAN *realcugan = nullptr;         //不释放，用以多次使用

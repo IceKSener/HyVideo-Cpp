@@ -62,60 +62,44 @@ void main()
     if (gx >= p.gx_max || gy >= p.outh || gz >= p.channels)
         return;
 
-    int imx = gx / 4 + p.crop_x;
-    int imy = gy / 4 + p.crop_y;
-
-    imx = clamp(imx, 0, p.imw - 1);
-    imy = clamp(imy, 0, p.imh - 1);
-
-#if NCNN_int8_storage
-    int v_offset_im = imy * p.imw + imx;
-
     float v;
-
-    if (bgr == 1 && gz != 3)
-        v = float(uint(image_blob_data[v_offset_im * p.channels + 2 - gz]));
-    else
-        v = float(uint(image_blob_data[v_offset_im * p.channels + gz]));
-#else
-    int v_offset_im = gz * p.imcstep + imy * p.imw + imx;
-
-    float v = image_blob_data[v_offset_im];
-#endif
-
-    if (gz == 3)
-    {
+    if (gz == 3) {
         v = float(alpha_blob_data[gy * p.alphaw + gx]);
-    }
-    else
-    {
-        const float norm_val = 1 / 255.f;
+    } else {
+        int imx = gx / 4 + p.crop_x;
+        int imy = gy / 4 + p.crop_y;
 
-        v = v * norm_val;
+        imx = clamp(imx, 0, p.imw - 1);
+        imy = clamp(imy, 0, p.imh - 1);
 
-        v += float(bottom_blob_data[gz * p.cstep + gy * p.w + gx]);
-
-        const float denorm_val = 255.f;
-
-        v = v * denorm_val;
-    }
-
-    const float clip_eps = 0.5f;
-
-    v = v + clip_eps;
-
+        int image_base = imy * p.imw + imx;
 #if NCNN_int8_storage
-    int v_offset = gy * p.outw + gx + p.offset_x;
-
-    uint v32 = clamp(uint(floor(v)), 0, 255);
-
-    if (bgr == 1 && gz != 3)
-        top_blob_data[v_offset * p.channels + 2 - gz] = uint8_t(v32);
-    else
-        top_blob_data[v_offset * p.channels + gz] = uint8_t(v32);
+        image_base *= p.channels;
+        if (bgr == 1)
+            v = float(uint(image_blob_data[image_base + 2 - gz]));
+        else
+            v = float(uint(image_blob_data[image_base + gz]));
+        
+        const float denorm_val = 255.f;
+        v += float(bottom_blob_data[gz * p.cstep + gy * p.w + gx]) * denorm_val;
 #else
-    int v_offset = gz * p.outcstep + gy * p.outw + gx + p.offset_x;
+        image_base += gz * p.imcstep;
+        v = image_blob_data[image_base];
+        v += float(bottom_blob_data[gz * p.cstep + gy * p.w + gx]);
+#endif
+    }
 
-    top_blob_data[v_offset] = v;
+    int top_blob_base = gy * p.outw + gx + p.offset_x;
+#if NCNN_int8_storage
+    top_blob_base *= p.channels;
+    const float clip_eps = 0.5f;
+    uint v32 = clamp(uint(v+clip_eps), 0, 255);
+    if (bgr == 1 && gz != 3)
+        top_blob_data[top_blob_base + 2 - gz] = uint8_t(v32);
+    else
+        top_blob_data[top_blob_base + gz] = uint8_t(v32);
+#else
+    top_blob_base += gz * p.outcstep;
+    top_blob_data[top_blob_base] = v;
 #endif
 }
