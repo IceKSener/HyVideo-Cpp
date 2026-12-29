@@ -36,7 +36,8 @@ Clocker::~Clocker() {
             timestr = format_system_time(last_end_system[i]);
         }
         // print index, total nanoseconds, seconds (double), and last end wall-clock timestamp
-        fprintf(stderr, "clocker[%d] total: %lld ns (%.6f s), last_end: %s\n", i, ns, seconds, timestr.c_str());
+        fprintf(stderr, "clocker[%d]: %s\n", i, detail[i]?detail[i]:"");
+        fprintf(stderr, "total: %lld ns (%.6f s), last_end: %s\n", ns, seconds, timestr.c_str());
         #ifdef _WIN32
         fprintf(stderr, "MemoryFault: %d\n", memFault[i]);
         #endif

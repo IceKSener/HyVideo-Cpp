@@ -90,6 +90,7 @@ constexpr array<_R2YArgs,3> R2YArgs = []{
 // YUV -> RGB[~= 0~1]
 template <int yuvType=420, bool fullRange=false>
 static HvFrame& yuv2rgb(const HvFrame& fr_in, HvFrame& fr_out) {
+    CLKINFO(10, "YUV 2 RGB transform");
     clocker.start(10);
     AVFrame &fi=*fr_in.fr, &fo=*fr_out.fr;
     const int w=fi.width, h=fi.height;
@@ -213,6 +214,7 @@ static HvFrame& yuv2rgb(const HvFrame& fr_in, HvFrame& fr_out) {
 // RGB[~= 0~1]-> YUV444P
 template <bool fullRange=false>
 static HvFrame& rgb2yuv(const HvFrame& fr_in, HvFrame& fr_out) {
+    CLKINFO(11, "RGB 2 YUV transform");
     clocker.start(11);
     AVFrame &fi=*fr_in.fr, &fo=*fr_out.fr;
     const int w=fi.width, h=fi.height;
@@ -313,7 +315,6 @@ HvFrame& FrameConvert::convert(const HvFrame& fr_in, HvFrame& fr_out) {
     }
 
     av_frame_copy_props(fr_out.fr, fr_in.fr);
-    clocker.end(11);
     return fr_out;
 }
 

@@ -71,6 +71,7 @@ int main(int argc, char *argv[]) {
     }
 #endif
     setlocale(LC_ALL, "en_US.UTF-8");
+    CLKINFO(1, "HyVideo main process");
     clocker.start(1);
     test();
     ArgParser ap(argc, argv);

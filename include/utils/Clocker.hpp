@@ -40,6 +40,24 @@ public:
         use_times[index] += duration_cast<nanoseconds>(now_steady-start_time[index]);
         last_end_system[index] = now_system;
     }
+    
+    #define __CLKINFO(i,m,c) static bool _clkinfo_str_##c = clocker.info(i,m)
+    #define _CLKINFO(i,m,c) __CLKINFO(i,m,c)
+    #define CLKINFO(i,m) _CLKINFO(i,m,__COUNTER__)
+    inline bool info(int index, const char* detail) {
+        auto& inner = this->detail[index];
+        int len = strlen(detail);
+        if (inner) {
+            delete[] inner;
+            inner = new char[len+1];
+            strcpy(inner, detail);
+            return false;
+        } else {
+            inner = new char[len+1];
+            strcpy(inner, detail);
+            return true;
+        }
+    }
     // 结束后打印所有计时器用时
     ~Clocker();
 private:
@@ -49,6 +67,7 @@ private:
     nanoseconds use_times[100];
     system_clock::time_point last_end_system[100];
     bool used[100] = {false};
+    char* detail[100] = {nullptr};
     #ifdef _WIN32
     DWORD memFault[100] = {0};
     DWORD memFaultStart[100];
@@ -60,6 +79,7 @@ inline hv::clocker::Clocker clocker;
 
 #else // ENABLE_CLOCKER
 
+#define CLKINFO(i,m)
 inline struct Clocker{
     void start(int i){}
     void end(int i){}

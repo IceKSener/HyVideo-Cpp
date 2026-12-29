@@ -50,6 +50,7 @@ static Score CalcScore(VideoFrameReader& vfr, ScoreType type) {
         auto& t = Score::typestr.at(type);
         AvLog("(%s) 已计算%5" PRIu64 "帧\n", t.c_str(), scoreValues.size());
     } ,chrono::milliseconds(2000));
+    CLKINFO(2, "Score calculate");
     if (isDirectFormat(fr.fr->format, fr.fr->color_range)) {
         clocker.start(2);
         scoreValues.push_back(calcer->init(fr));
