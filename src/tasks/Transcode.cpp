@@ -415,14 +415,15 @@ bool Task::_taskTranscode() {
         FrameConvert *fc = converters.data();
         AVPacket* pkt = nullptr;
         HvFrame fr_raw, fr_out;
-        AVStream** IN_STREAMS = vd_in.getFormatContext()->streams;
+        const AVFormatContext* fmt_ctx = vd_in.getFormatContext();
+        AVStream** IN_STREAMS = fmt_ctx->streams;
         AVStream* _stream;
         AVMediaType type;
 
         // 定时打印进度
-        const double TotalTime = in_vstream->duration * av_q2d(in_vstream->time_base);
+        const double TotalTime = fmt_ctx->duration * av_q2d(AV_TIME_BASE_Q);
         const string TotalTimeStr = getTimeStr(TotalTime);
-        const int64_t& IN_BYTES = vd_in.getFormatContext()->pb->bytes_read;
+        const int64_t& IN_BYTES = fmt_ctx->pb->bytes_read;
         #ifdef DEBUG
         constexpr chrono::milliseconds time_itv(1000);
         #else

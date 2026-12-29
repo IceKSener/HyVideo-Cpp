@@ -38,7 +38,7 @@ void InputVideo::openInput() {
             info.num_frames = v_stream->nb_frames;
             info.sar=v_stream->sample_aspect_ratio;
             if (info.sar.num<=0) info.sar = {1,1};// TODO 可能bug？
-            if (!info.num_frames) info.num_frames = max<int>(0, v_stream->duration*av_q2d(info.fps)*av_q2d(v_stream->time_base));
+            if (!info.num_frames && v_stream->duration!=AV_NOPTS_VALUE) info.num_frames = max<int>(0, v_stream->duration*av_q2d(info.fps)*av_q2d(v_stream->time_base));
         } else if (stream->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
             a_streams.push_back(stream);
         }
@@ -55,12 +55,18 @@ void InputVideo::print(){
         , info.width, info.height, av_q2d(info.fps)
         , info.codec->long_name);
     AvLog("Duration: %" PRId64 "(base:%d/%d - %.2lfs)\n", fmt_ctx->duration, 1, AV_TIME_BASE, (double)fmt_ctx->duration/AV_TIME_BASE);
-    AvLog("VStream Duration: %" PRId64 "(base:%d/%d - %.2lfs)\n", v_stream->duration
-        , v_stream->time_base.num, v_stream->time_base.den, v_stream->duration*av_q2d(v_stream->time_base));
+    if (v_stream->duration == AV_NOPTS_VALUE)
+        AvLog("VStream#%d\n", v_stream->index);
+    else
+        AvLog("VStream#d Duration: %" PRId64 "(base:%d/%d - %.2lfs)\n", v_stream->index, v_stream->duration
+            , v_stream->time_base.num, v_stream->time_base.den, v_stream->duration*av_q2d(v_stream->time_base));
     for(int i=0; i<a_streams.size() ; ++i){
         auto& as=a_streams[i];
-        AvLog("AStream#%d Duration: %" PRId64 "(base:%d/%d - %.2lfs)\n",i, as->duration
-            , as->time_base.num, as->time_base.den, as->duration*av_q2d(as->time_base));
+        if (as->duration == AV_NOPTS_VALUE)
+            AvLog("AStream#%d\n", as->index);
+        else
+            AvLog("AStream#%d Duration: %" PRId64 "(base:%d/%d - %.2lfs)\n", as->index, as->duration
+                , as->time_base.num, as->time_base.den, as->duration*av_q2d(as->time_base));
     }
     AvLog("==============================\n");
 }
